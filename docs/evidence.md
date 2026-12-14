@@ -697,6 +697,200 @@ This evidence supports a text-segment projection that accepts one already-resolv
 
 **Search error still unresolved, outside the qualified correction:** The [search route](https://github.com/Sefaria/Sefaria-Project/blob/898feda78d1bd6b24f66305081a54c8cf36406be/sefaria/urls_shared.py#L195-L198) maps to the [POST handler and response builder](https://github.com/Sefaria/Sefaria-Project/blob/898feda78d1bd6b24f66305081a54c8cf36406be/reader/views.py#L4926-L4951). When `response.success()` is false it calls the [same JSON helper](https://github.com/Sefaria/Sefaria-Project/blob/898feda78d1bd6b24f66305081a54c8cf36406be/sefaria/client/util.py#L14-L34) with an error string containing shard counts and timeout state, which would give HTTP 200; successful response JSON comes from `response.to_dict().body`. The upstream [search endpoint tests](https://github.com/Sefaria/Sefaria-Project/blob/898feda78d1bd6b24f66305081a54c8cf36406be/api-tests/test_search.py#L14-L21) cover GET, not a POST backend failure; the [search helper tests](https://github.com/Sefaria/Sefaria-Project/blob/898feda78d1bd6b24f66305081a54c8cf36406be/sefaria/helper/tests/search_test.py#L53-L76) test query construction, not this response branch. No deployed or reviewed fixture shows this failure branch, and forcing a live backend failure is inappropriate. A connection exception is a separate possible failure, not qualified by the `response.success() == false` branch. Do not add a search response union until a safe fixture or upstream test qualifies its exact response. Other search-field defaults remain unaudited. No changed contract remains unqualified for the pin refresh.
 
+### December 14, 2026 investigation of drift at `60312bc495b5aff7925c3e22212d57044c757a49`
+
+**Outcome: investigation only; do not refresh this pin yet.** This investigates the changes reported by [drift issue #63](https://github.com/Sefaria/sefaria-frontend-toolkit/issues/63), not the entire upstream API. The source review is agent-prepared, **NOT human-reviewed**. The committed pin remains `898feda78d1bd6b24f66305081a54c8cf36406be`; the overlay, checksum, generated files, and detector configuration are unchanged. Final source acceptance belongs to the human reviewer.
+
+The supplied successful `pnpm openapi:drift` report and a fresh read of the issue agree on the complete target SHA above. A fresh download of the [target OpenAPI][drift603-openapi] has SHA-256 `1a5e3f3b28e055fd284fbcc17bc65087085d9454ffe6ff908427beef9aa4fe0a`, matching the report. The pin's digest remains `3a6057ad40ca8e7874d6be97ed2491926818e3a6939c61cca67c9878da9aa4ab`. Setup and the successful drift retry were supplied handoff evidence, not rerun here. The first fresh issue read through GraphQL failed with `net/http: TLS handshake timeout`; a REST read succeeded without changing authentication.
+
+#### Inventory and expanded-consumer comparison
+
+The JSON comparison found 136 changed leaves when arrays and wholly added objects are treated as leaves: 60 success-header additions, 60 shared 403 additions, two 202-header additions, one related-content query-parameter addition, two added paths, five added schemas, three added component maps, and three top-level changes. No existing component schema changed and no path or schema was removed. Local analysis expanded references in both the new upstream document and the current formally overlaid document, including overlay-created objects; it did not generate or edit any package artifact.
+
+All 60 existing operations receive `x-sefaria-key-status` on their declared 200 response and a shared `ApiKeyOriginNotAllowed` 403 response. `POST /api/find-refs` and `GET /api/async/{task_id}` also receive the header on 202. The lexicon addition contributes one more shared 403 and one more success header: **61 direct consumers of the shared 403 response and 63 direct consumers of the key-status header**. KNN search instead has inline 401/403/429 bodies and its own success headers. `WWWAuthenticate` has one consumer, KNN's 401. Global optional security applies to the 61 non-KNN operations; KNN overrides it with required `ApiKeyAuth`.
+
+For these common additions the changed response handler is the [gateway decision function][drift603-gate], not an application endpoint handler. Its [gRPC response builder][drift603-grpc] serializes `error`, `code`, and `help`, emits 401 authentication headers, and marks rejected keys that fall back to anonymous access. The [HTTPRoute policy][drift603-policy] attaches it across routes, and [nginx][drift603-nginx] echoes the optional key-status header, including non-JSON responses. [Decision tests][drift603-auth-tests] cover missing, invalid, repeated, legacy, and revoked keys, allowed and rejected origins, and observe mode; [transport tests][drift603-grpc-tests] cover denial status/body, CORS, key-status setting, and removal of forged headers. These upstream tests were read, **not executed**. The policy is configuration-dependent and fail-open; this review does not assert which gateway configuration or source commit is deployed.
+
+The complete operation inventory follows. **A** means the shared source/test evidence in the preceding paragraph, with the route in [the pinned route table][drift603-routes]; **H** means reuse the upstream header and 403 components, retain unrelated overlay corrections, and defer actual refresh. These rows classify only the changed declarations, not every unchanged application payload or undocumented error branch. No per-endpoint authentication probe was sent.
+
+| Changed operation | Classification | Source / dated evidence | Shared-component assessment and proposed local action |
+| --- | --- | --- | --- |
+| `GET /api/async/{task_id}` | **Refresh only** | A; [task handler][drift603-linker-views] preserves 200/202/500 states | H; retain generic-result and `ready` corrections; include both success-status headers |
+| `GET /api/authors/{author_slug}/indexes` | **Refresh only** | A | H |
+| `GET /api/bulktext/{refs}` | **Refresh only** | A | H |
+| `GET /api/calendars` | **Refresh only** | A | H |
+| `GET /api/calendars/next-read/{parasha}` | **Refresh only** | A | H |
+| `GET /api/calendars/topics/holiday` | **Refresh only** | A | H |
+| `GET /api/calendars/topics/parasha` | **Refresh only** | A | H; retain the reviewed HTTP 200 success/error union |
+| `GET /api/category/{category_path}` | **Refresh only** | A | H |
+| `GET /api/collections` | **Refresh only** | A | H |
+| `GET /api/collections/user-collections/{user_id}` | **Refresh only** | A | H |
+| `GET /api/collections/{slug}` | **Refresh only** | A | H |
+| `GET /api/counts/links/{cat1}/{cat2}` | **Refresh only** | A | H |
+| `GET /api/counts/words/{title}/{version}/{language}` | **Refresh only** | A | H |
+| `GET /api/counts/{title}` | **Refresh only** | A | H |
+| `POST /api/find-refs` | **Guard update** | A; [submission and task handlers][drift603-linker-views], [request/result builders][drift603-linker-builders]; no live submission | H; retain corrected request, query controls, and removal of the spurious POST 200; two exact guard updates proposed below |
+| `GET /api/img-gen/{tref}` | **Refresh only** | A | H; the new 403 is JSON even though success remains PNG |
+| `GET /api/index` | **Refresh only** | A | H |
+| `GET /api/index/titles` | **Refresh only** | A | H |
+| `GET /api/index/{title}` | **Refresh only** | A | H |
+| Added `POST /api/knn-search` | **Unresolved** | [Route][drift603-routes], [handler/serializers][drift603-knn], [backend-header tests][drift603-knn-tests], [authorization-boundary tests][drift603-knn-auth-tests]; no live call | Required-key operation; conditional bodies and request edges are not fully qualified; `AI` also fails the current namespace gate |
+| Added `GET /api/lexicon-entry/{lexicon}/{headword}` | **Refresh only** | [Route][drift603-routes], [lookup and handler][drift603-lexicon], [entry serializer][drift603-lexicon-model], [endpoint tests][drift603-lexicon-tests]; probes 5–9 below | H; raw `entry` intentionally remains an open object; no equivalence to the word-lookup result array or a shared dictionary domain model |
+| `GET /api/link-summary/{ref}` | **Refresh only** | A | H |
+| `GET /api/links/{tref}` | **Refresh only** | A | H; keep repeatable categories, nullable/link/sheet-link variants, and error corrections |
+| `GET /api/manuscripts/{tref}` | **Refresh only** | A | H; keep the JSON media-type correction |
+| `GET /api/name/{name}` | **Refresh only** | A | H |
+| `GET /api/passages/{refs}` | **Refresh only** | A | H |
+| `GET /api/profile/{slug}` | **Refresh only** | A | H |
+| `GET /api/recommend/topics/{ref_list}` | **Refresh only** | A | H |
+| `GET /api/ref-topic-links/{tref}` | **Refresh only** | A | H |
+| `GET /api/ref/{tref}` | **Refresh only** | A | H; retain conditional reference schemas and parse-failure handling |
+| `GET /api/related/{tref}` | **Unresolved** | A; [handler][drift603-related], [sheet builders][drift603-sheets], [link builder][drift603-links], [helper tests][drift603-sheet-tests]; probes 1–4 | H for shared authentication additions; new optional query enum `"0"` / `"1"` selects full/slim sheets and conditionally adds collection-sheet links. The slim sheet fields fit the current sheet schema, but the added link variant is not qualified by the current `RelatedLinkJSON`; see the open question below |
+| `GET /api/related/{tref}/websites` | **Refresh only** | A | H |
+| `POST /api/search-wrapper` | **Refresh only** | A | H; no search request/schema change in this drift |
+| `GET /api/shape/{title}` | **Refresh only** | A | H; retain wire controls, array roots, casing, and error variants |
+| `GET /api/sheets/all-sheets/{limiter}/{offset}` | **Refresh only** | A | H |
+| `GET /api/sheets/modified/{sheet_id}/{timestamp}` | **Refresh only** | A | H |
+| `GET /api/sheets/ref/{ref}` | **Refresh only** | A | H |
+| `GET /api/sheets/tag-list` | **Refresh only** | A | H |
+| `GET /api/sheets/tag-list/user/{user_id}` | **Refresh only** | A | H |
+| `GET /api/sheets/tag-list/{sort_by}` | **Refresh only** | A | H |
+| `GET /api/sheets/trending-tags` | **Refresh only** | A | H |
+| `GET /api/sheets/user/{user_id}` | **Refresh only** | A | H |
+| `GET /api/sheets/user/{user_id}/{sort_by}/{limiter}/{offset}` | **Refresh only** | A | H |
+| `GET /api/sheets/{parasha}/get_aliyot` | **Refresh only** | A | H |
+| `GET /api/sheets/{sheet_id}` | **Refresh only** | A | H |
+| `GET /api/terms/{name}` | **Refresh only** | A | H |
+| `GET /api/texts/random` | **Refresh only** | A | H |
+| `GET /api/texts/random-by-topic` | **Refresh only** | A | H |
+| `GET /api/texts/translations` | **Refresh only** | A | H |
+| `GET /api/texts/translations/{lang}` | **Refresh only** | A | H |
+| `GET /api/texts/versions/{index}` | **Guard update** | A; [handler][drift603-versions], [metadata builder][drift603-version-builder], [endpoint smoke test][drift603-text-tests] | H; retain the corrected `{tref}` route, JSON media type, nullable metadata, and HTTP 200 error union; update the whole-path guard only after acceptance |
+| `GET /api/texts/{tref}` | **Refresh only** | A | H |
+| `GET /api/topics` | **Refresh only** | A | H |
+| `GET /api/topics-graph/{topic_slug}` | **Refresh only** | A | H |
+| `GET /api/topics/{topic_slug}` | **Refresh only** | A | H |
+| `GET /api/v2/index/{title}` | **Refresh only** | A | H; retain conditional count/topic fields and success/error union |
+| `GET /api/v2/raw/index/{index_title}` | **Refresh only** | A | H |
+| `GET /api/v2/sheets/bulk/{sheet_id_list}` | **Refresh only** | A | H |
+| `GET /api/v2/topics/{topic_slug}` | **Refresh only** | A | H |
+| `GET /api/v3/texts/{tref}` | **Refresh only** | A | H; retain repeatable versions, recursive nullable text, and 400/404 corrections |
+| `GET /api/words/completion/{word}/{lexicon}` | **Refresh only** | A | H |
+| `GET /api/words/{word}` | **Refresh only** | A; probe 8 was only exact-headword discovery | H; its existing result array is not the new entry wrapper |
+
+| Other changed declaration | Classification | Source / evidence and consumers | Shared-component assessment and proposed local action |
+| --- | --- | --- | --- |
+| `info.description` API-key explanation | **No client impact** | [Target document][drift603-openapi]; descriptions only | No executable shape change; do not treat prose as deployment evidence |
+| `tags`: added `AI` | **Unresolved** | KNN is its sole operation consumer; local `collectApiOperations` rejects it | Requires an owning namespace/specification decision and generation tests; do not silently retag or omit the operation |
+| Root `security: [{}, {ApiKeyAuth: []}]` | **Refresh only** | A; inherited by all 61 non-KNN operations, explicitly overridden by KNN | Optional authentication is not equivalent to required authentication |
+| `securitySchemes.ApiKeyAuth` | **Refresh only** | [Key reader and gate][drift603-gate]; header `x-api-key`, not `Authorization` or a query key | One upstream scheme; retain it rather than an overlay-created substitute; client cache implications remain a separate question below |
+| `headers.XSefariaKeyStatus` | **Refresh only** | A; 63 direct references listed above; enum `"not_accepted"` | Reuse upstream component; presence is conditional, not required |
+| `headers.WWWAuthenticate` | **Refresh only** | [gRPC 401 builder][drift603-grpc], [transport tests][drift603-grpc-tests]; one direct KNN 401 consumer | String header with example `ApiKey realm="sefaria"`; do not turn the example into a constant constraint |
+| `responses.ApiKeyOriginNotAllowed` | **Refresh only** | A; 61 operation consumers, one nested `ApiKeyError` reference | Reuse the pre-handler JSON body for all those routes, including PNG-success routes |
+| Added `schemas.ApiKeyError` | **Refresh only** | [Decision body builder][drift603-gate], [body/origin tests][drift603-auth-tests]; transitively all 61 shared 403 consumers | Required `error`, `code`, `help`; `help` is URI-formatted; code enum has three gate codes. Not equivalent to `CoreErrorResponse`, which requires only `error` and serves other errors |
+| Added `schemas.SemanticSearchPOSTData` | **Unresolved** | Sole consumer: KNN request. [Handler][drift603-knn] and source-slice observations below | Only `query` required; defaults, deprecated `limit` precedence, clamping, filter values, and wrong-type error claims need focused contract qualification |
+| Added `schemas.SemanticSearchResult` | **Unresolved** | `SemanticSearchResponse.results.items` → KNN 200; [serializer][drift603-knn], [two backend models][drift603-semantic-models], [helper tests][drift603-semantic-tests] | Source emits seven metadata fields plus conditional `text`; nullable `primary_category` is documented, all properties are optional in upstream. No emitted non-empty authenticated response fixture/test was qualified here |
+| Added `schemas.SemanticSearchLinkedRef` | **Unresolved** | `SemanticSearchResponse.linked_refs.items` → KNN 200; [conditional serializer][drift603-knn] and [enhancement helper][drift603-semantic-links] | Only `ref` required; ref-only, full-text, unsupported, oversized/no-chunk, and expanded-chunk variants differ. Partial overlap with result metadata is not whole-object equivalence |
+| Added `schemas.SemanticSearchResponse` | **Unresolved** | Sole operation consumer: KNN 200; [handler][drift603-knn] and [empty-result/header tests][drift603-knn-tests] | Required `results`, conditional `linked_refs`; the two nested item contracts remain unqualified. Do not promote empty-result tests into proof of non-empty/conditional shapes |
+
+The upstream shared components do **not** retire any reviewed overlay correction. `VersionJSON` and `versionData` still need the existing `CoreVersionMetadata` composition and nullability; neither changed upstream. `SheetTopicJSON` and `UserSheetTagJSON` still need `CoreSheetTopic` with `count` confined to user tags. Their unchanged reference consumers remain unchanged by this drift. `SheetsJSON` has no required fields and already allows the four slim fields; its direct consumers are `/api/sheets/ref/{ref}`, `RelatedJSON.sheets`, and `UserSheetsJSON.sheets` (the latter feeds both user-sheet operations). Do not narrow that shared schema to the new slim variant. `RelatedLinkJSON` has one consumer, `RelatedJSON.links`; it is not the complete `CoreSheetLinkObject` used by the separately corrected links operation. New KNN metadata overlaps only partly with linked-ref chunks and has no proven second whole-shape use site. KNN's inline gate-error declarations also differ from `ApiKeyError` in requiredness and status-specific code enums; its 429 uses `rate_limited`, outside that component's enum. No new shared overlay component is proposed.
+
+#### Every failed precondition
+
+These are proposed **Guard update** classifications, not applied changes. The upstream additions are independent of the still-needed corrections. The detector's Markdown display substitutes quotes for backticks; direct JSON comparison found **no change** to the find-refs 200 description.
+
+| Guard and exact target | Old state and proposed reviewed state | Source / retained action |
+| --- | --- | --- |
+| `versions-contract`: `$.paths['/api/texts/versions/{index}']` | Digest `7d3a1ad0fbf2dd65eccd3005a061806ef42ef87e4ce80629adb7f787c177e00b` → `85c9d1e969c6623f1fc9077d00046ce919386cd9a80949092218390515e9f224` | [Route][drift603-routes], [handler][drift603-versions], [metadata builder][drift603-version-builder], [smoke test][drift603-text-tests]; only new success header and 403 caused this mismatch. The path-copy action will carry those additions to `{tref}`; retain the parameter/media/error corrections |
+| `linker-detection-contract`: `$.paths['/api/find-refs'].post` | Digest `ace9410fb005a89ab37ea0d3fdb2faaed8a67031fd63b01a2ed075b9e710713f` → `2edc296b32f7d8509bc0315db7fba1d2b326a07750009635fc015867d642a907` | [Handler][drift603-linker-views] still enqueues and returns 202; success headers and 403 explain the changed digest. Keep corrected request/query options and asynchronous semantics |
+| `linker-detection-contract`: `$.paths['/api/find-refs'].post.responses['200']` | Exact prior response object → the same object plus `headers: {"x-sefaria-key-status":{"$ref":"#/components/headers/XSefariaKeyStatus"}}`; new object's digest is `b28834854ca9dd4b7a88632447a92282d68a1c12e162fa3be3c19b9901fa03b1` for identification, not a proposal to replace the exact-value guard with a digest | [Handler][drift603-linker-views] still never returns synchronous 200; retain its removal. The real 202 header and shared 403 survive the other actions |
+
+The find-refs request/result [builders][drift603-linker-builders] and existing [helper tests][drift603-linker-tests] were inspected. Those helper tests are not endpoint status tests. No dedicated submit/poll HTTP status regression was found in the inspected `api/tests.py`, `api-tests/test_endpoints.py`, helper linker tests, or linker task tests; this is a bounded search statement, not a claim that no such test exists anywhere upstream. Existing local asynchronous-transport tests remain the regression baseline. No repeat exploratory live probes were made for unchanged versions/linker correction portions.
+
+#### Bounded public observations
+
+**December 14, 2026 UTC: nine HTTP GET requests total**, no retries, redirects, credentials, cookies, or API-key headers. Requests used `Accept: application/json` and `User-Agent: sefaria-toolkit-drift-qualification`. The initial budget was seven; after the guessed Klein headword returned 404, it was extended by exactly two safe GETs to discover and confirm one exact headword. There were at most two concurrent requests, a 40-second per-request timeout, and a 2,000,000-byte body cap per response. All nine completed with JSON below the cap; none returned `x-sefaria-key-status`. Shape summaries inspected at most 40 keys per object and the first two array entries; sheet-key summaries inspected at most 20 entries. The separate current-validator checks used the full bounded related-response bodies. These are dated deployment observations, **not** evidence that the target SHA is deployed. No local MongoDB export was used.
+
+Every path below is relative to `https://www.sefaria.org`; the percent-encoded strings are the exact request inputs.
+
+| Probe | UTC start | Exact GET path | Status / bytes | Outcome |
+| --- | --- | --- | --- | --- |
+| 1 | 07:33:50 | `/api/related/Micah%206%3A8` | 200 / 449258 | 200 links, 240 full sheets, 8 topics, 1 manuscript; notes/media/guides empty |
+| 2 | 07:33:50 | `/api/related/Micah%206%3A8?with_sheet_links=0` | 200 / 449258 | Byte-identical to probe 1 |
+| 3 | 07:33:53 | `/api/related/Micah%206%3A8?with_sheet_links=1` | 200 / 150752 | 202 links, 240 slim sheets; first 20 sheet key sets exactly `id`, `owner`, `anchorRef`, `anchorRefExpanded`; string IDs. Whole response passes the current related validator, but this does not qualify the added sheet-link fields, which that permissive validator does not model |
+| 4 | 07:33:53 | `/api/related/DriftQualificationMissingBook20261214` | 200 / 85 | `{"error":"Could not find title in reference: DriftQualificationMissingBook20261214"}` |
+| 5 | 07:33:55 | `/api/lexicon-entry/Klein%20Dictionary/%D7%90%D6%B8%D7%91` | 404 / 29 | `{"error":"Entry not found."}`; a guessed headword is not a success fixture |
+| 6 | 07:33:56 | `/api/lexicon-entry/Klein%20Dictionary/DriftQualificationMissingHeadword20261214` | 404 / 29 | Same exact error object |
+| 7 | 07:33:57 | `/api/lexicon-entry/DriftQualificationMissingLexicon20261214/DriftQualificationMissingHeadword20261214` | 404 / 29 | Same exact error object |
+| 8 | 08:02:18 | `/api/words/%D7%90%D7%91?never_split=1` | 200 / 76420 | Discovery only: inspected at most 50 entries for a Klein headword; selected `אָב ᴵ`, not the guessed `אָב` |
+| 9 | 08:02:18 | `/api/lexicon-entry/Klein%20Dictionary/%D7%90%D6%B8%D7%91%20%E1%B4%B5` | 200 / 2580 | Wrapper has `entry` and `content_attr_names`; entry identity is `Klein Dictionary` / `אָב ᴵ`; content names are a string array |
+
+The [related handler][drift603-related] establishes omitted/`"0"` versus `"1"` selection and the [slim builder][drift603-sheets] establishes all four fields. The [link builder][drift603-links] reloads full collection-sheet details when it receives slim sheets and appends `format_sheet_as_link(...)` results to `links`. Probe 3 has two additional link objects with fields such as `isSheet`, `title`, `owner`, `via`, `options`, `views`, and `sheetUrl`. Those fields are not declared by the current `RelatedLinkJSON`; its optional fields and unknown-key tolerance explain why the current validator accepts these objects without qualifying their transport type. [Upstream helper tests][drift603-sheet-tests] exercise slim projection and full-sheet reloading; the inspected [endpoint smoke test][drift603-endpoint-tests] does not assert the query branch. The current corrected sheet schema accepts the new slim `sheets` shape without a new overlay, but the conditional `links` variant remains unresolved. This evidence also does not establish that the current default full-sheet contract is flawless.
+
+For lexicon GET, [source][drift603-lexicon] NFC-normalizes the exact headword, caps the duplicate lookup at two records, returns 404 for none, 409 for duplicates, and otherwise returns raw `entry.contents()` plus sorted `content_attr_names()`. [Endpoint tests][drift603-lexicon-tests] explicitly exercise anonymous success, not-found, and duplicate cases; [model source][drift603-lexicon-model] explains why supported content names can exceed fields populated on an entry. The 409 branch was not forced against live data. The generic raw object is appropriate for subclass variation; it is not equivalent to a fully enumerated dictionary schema. No PATCH or other authenticated/mutating operation was called.
+
+#### Unresolved contracts and separately observed old mismatches
+
+1. **KNN namespace:** `collectApiOperations` on the untouched target document throws `POST /api/knn-search must have exactly one supported tag.` The local supported-tag map has no `AI`. This is a refresh implementation/specification blocker, not permission to drop the operation or change the detector.
+2. **KNN request/error edges:** an isolated AST slice of the pinned parser and pre-embedding handler ran 11 offline cases, without importing Django, reading secrets, or contacting a backend. Non-object input, missing/empty query, and string-valued `include_text` yield the source's 400 JSON bodies; defaults are limits 10/10, `include_text=true`, `include_linked_refs=false`; legacy `limit:2` yields two results unless explicit `result_limit:10` overrides it; limits 0/101 clamp to 1/100. `query:null` and `query:7` instead raise `AttributeError` at `.strip()`, rather than the documented generic wrong-type 400. This is a source-slice counterexample, not an observed HTTP status. Clarify the error claim and test the actual endpoint boundary. Also prove generated default handling does not insert `result_limit:10` ahead of a supplied deprecated `limit`; that would change the request's meaning. No generated KNN request validator was produced here.
+3. **KNN response variants:** [source][drift603-knn] distinguishes `include_text`, `include_linked_refs`, normal short refs, unsupported refs, oversized refs with no matching chunks, and oversized refs expanded into up to two chunk entries. Chunk expansion can exceed `linked_ref_limit`. It also distinguishes missing embedding configuration (503) and embedding failure (502). The conditional [gateway rate-limit response builder][drift603-ratelimit] supplies 429 JSON and `Retry-After`, including extra project/tier/meter fields allowed by the open inline schema. [Backend-header tests][drift603-knn-tests] exercise empty results with mocked backends; [authorization-boundary tests][drift603-knn-auth-tests] show the Django view delegates authentication to the gateway. [Semantic helper tests][drift603-semantic-tests] cover filters, ranking/enhancement selection, and new/legacy backends, not all HTTP serializer/error variants. No non-empty authenticated transport fixture or complete endpoint variant matrix was qualified in this investigation. Obtain source-derived endpoint fixtures/tests for each variant, including empty results, nullable metadata, conditional omissions, and both backends. Do not make live authenticated calls or force a backend error to fill this gap.
+4. **Existing full-sheet mismatch, not a new correction:** probes 1 and 2 fail the current generated related validator at `sheets[159].via` (`expected number, received string`). Probe 3 passes. The first 20 sheets of all three pass the current sheet component individually; that prefix is not proof about every full sheet. Keep this old-data mismatch separate from the new parameter and do not widen all shared `SheetsJSON` consumers in this refresh without its own source/fixture review.
+5. **Existing related error coverage:** probe 4 corroborates the [error decorator][drift603-error-decorator] and [JSON helper][drift603-json-helper], which emit HTTP 200 error objects. The unchanged `RelatedJSON` has only optional success fields and does not discriminate this error. Keep it as a separate pre-existing open question rather than silently accepting it as a newly reviewed correction.
+6. **Client policy follow-up:** the current `packages/client/src/response-cache.ts` credential check recognizes authorization/cookies and Fetch credential modes, not the new `x-api-key` scheme. Request headers separate cache keys, but that alone does not establish the specified authenticated-request bypass. Assess this before accepting the new authentication contract; no cache change or authenticated runtime probe was made here.
+7. **Conditional related sheet-link variant:** `with_sheet_links=1` adds collection-sheet objects to `RelatedJSON.links`, not only slim records to `RelatedJSON.sheets`. Qualify the complete `format_sheet_as_link(...)` variants against source, endpoint tests or bounded fixtures, and compare them with the existing `CoreSheetLinkObject` across both operation consumers before proposing a guarded correction or reuse. A passing validator that ignores those fields is not equivalence evidence. Until that assessment is complete, the changed related operation is **Unresolved**, even though its slim `sheets` projection is supported.
+
+#### Executed checks and handoff gates
+
+- Scratch-only comparison applied the existing overlay to the **old** pin, expanded old-corrected and new-upstream references, enumerated all consumers, and evaluated every target guard. Exactly three target preconditions fail. The normal target precondition gate stops at `versions-contract`, as expected; no guard was weakened or bypassed for generation.
+- The target namespace check fails as quoted above; the current corrected pin still has 60 supported operations. These are intentional counterexamples, not a successful refresh.
+- Current generated-validator checks on the bounded bodies: related probes 1/2 fail at the old `via` mismatch; probe 3 passes but does not qualify its unmodeled conditional sheet-link fields. These observations are not a red/green implementation claim.
+- `pnpm test --project unit packages/client/test/generation.test.ts -t 'co-located overlay guard|versions route|asynchronous citation|sheet topic|retains all operations'`: **5 passed, 21 skipped**. This checks the unchanged guard/correction/namespace baseline; it does not qualify the new KNN operation.
+- No new generated behavior was accepted, so no red/green behavior fix, package changeset, pin assertion update, regeneration, or `pnpm check` was performed. A later implementation must add failing focused tests first, qualify the remaining contracts, preserve exact co-located preconditions, update owning pin/namespace assertions and descriptions, regenerate, choose the public-contract release level, and run the high-risk review gates and full `pnpm check`.
+- `pnpm exec prettier --check docs/evidence.md`, `pnpm prose:check`, and `git diff --check`: **passed**. `prose:check` reports zero errors/warnings but does not include this contributor evidence page. An inventory check matched all 62 operation rows against the target, with no duplicates, omissions, or extras; citation checks verify reference definitions, complete SHAs, and source line bounds. Review of this section must not be presented as human source approval.
+
+Detailed source downloads, the complete tree inventory, expanded comparisons, probe bodies/summaries, source-slice observations, and counterexample output are retained only in the assigning session's `files` directory under session `d658ae29-436b-4f70-a821-b79226ac5eee`; the repository record above is the durable evidence, not those machine-local paths.
+
+Human reviewer checklist:
+
+- [ ] Confirm the target SHA/digest, all 62 operation rows, five added schemas, shared consumers, and top-level/component inventory.
+- [ ] Confirm each pinned route, changed gateway/endpoint handler, response builder, and cited upstream test; distinguish tests read from tests executed.
+- [ ] Confirm all three **Guard update** classifications and retained corrections; do not retire a correction based on partial similarity.
+- [ ] Review the nine dated probes and separate the old related-response mismatches from the new parameter.
+- [ ] Resolve the `AI` namespace, KNN request/default/error and conditional response gaps, related sheet-link variant, and authentication/cache question before accepting a complete refresh.
+- [ ] Keep pin/overlay/generated files unchanged until qualification is complete; perform the remaining implementation and high-risk review gates separately.
+
+[drift603-openapi]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/docs/openAPI.json
+[drift603-routes]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/sefaria/urls_shared.py
+[drift603-gate]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/auth-service/internal/authz/decide.go#L167-L238
+[drift603-grpc]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/auth-service/internal/authz/grpcserver.go#L104-L166
+[drift603-policy]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/helm-chart/sefaria/templates/gateway/securitypolicy.yaml
+[drift603-ratelimit]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/helm-chart/sefaria/templates/gateway/backendtrafficpolicy-auth.yaml#L96-L123
+[drift603-nginx]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/helm-chart/sefaria/conf/nginx.template.conf.tpl#L167-L175
+[drift603-auth-tests]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/auth-service/internal/authz/decide_test.go
+[drift603-grpc-tests]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/auth-service/internal/authz/grpcserver_test.go
+[drift603-knn]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/api/views.py#L195-L474
+[drift603-knn-tests]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/reader/tests/test_knn_backend_header.py
+[drift603-knn-auth-tests]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/reader/tests/test_knn_search_authorization.py
+[drift603-semantic-models]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/semantic_search/models.py
+[drift603-semantic-tests]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/semantic_search/tests/semantic_search_test.py
+[drift603-semantic-links]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/semantic_search/linked_refs.py
+[drift603-lexicon]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/api/lexicon_admin_views.py#L19-L77
+[drift603-lexicon-model]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/sefaria/model/lexicon.py#L273-L298
+[drift603-lexicon-tests]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/sefaria/tests/lexicon_admin_test.py#L88-L113
+[drift603-related]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/reader/views.py#L3109-L3148
+[drift603-sheets]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/sefaria/sheets.py#L1153-L1303
+[drift603-links]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/sefaria/client/wrapper.py#L382-L400
+[drift603-sheet-tests]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/sefaria/tests/sheets_for_ref_test.py
+[drift603-versions]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/reader/views.py#L3166-L3175
+[drift603-version-builder]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/sefaria/model/text.py#L4414-L4435
+[drift603-text-tests]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/api-tests/test_texts.py
+[drift603-linker-views]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/sefaria/views.py#L550-L631
+[drift603-linker-builders]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/sefaria/helper/linker/linker.py
+[drift603-linker-tests]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/sefaria/helper/tests/linker_test.py
+[drift603-endpoint-tests]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/api-tests/test_endpoints.py
+[drift603-error-decorator]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/sefaria/system/decorators.py#L34-L52
+[drift603-json-helper]: https://github.com/Sefaria/Sefaria-Project/blob/60312bc495b5aff7925c3e22212d57044c757a49/sefaria/client/util.py#L14-L39
+
 ## Full pinned OpenAPI expansion
 
 **Observed September 20, 2026 from the pinned OpenAPI and local export:** the corrected document contains 60 operations across the `Text`, `Index`, `Related`, `Calendars`, `Lexicon`, `Topic`, `Term`, `Sheets`, `Collections`, `Misc`, and `Ref` tags. Generation retains the complete document and exposes those operations through the corresponding 11 root namespaces. No live Sefaria requests were made during this expansion.
