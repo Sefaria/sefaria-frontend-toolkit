@@ -31,6 +31,15 @@ test.each([
   },
 );
 
+test.each([
+  "AGENTS.md",
+  "scripts/markdown-links.mjs",
+  "tests/documentation-site.test.ts",
+  "tests/documentation-links.test.ts",
+])("checks documentation instructions and test inputs: %s", async (file) => {
+  expect(await selectSiteFastCommands([file])).toEqual(sourceChecks);
+});
+
 test.each(["docs/README.md", "docs/.vitepress/theme/README.md", "README.md"])(
   "checks excluded synchronized recommendations: %s",
   async (file) => {

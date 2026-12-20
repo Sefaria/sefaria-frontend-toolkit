@@ -58,6 +58,12 @@ export async function selectSiteFastCommands(changed) {
     selectAll ||
     site ||
     reference ||
+    files.some(
+      (file) =>
+        file === "AGENTS.md" ||
+        file === "scripts/markdown-links.mjs" ||
+        /^tests\/documentation-(?:site|links)\.test\.ts$/u.test(file),
+    ) ||
     files.some((file) => file.startsWith("docs/"))
   ) {
     commands.push([
