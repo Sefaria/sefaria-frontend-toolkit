@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -13,7 +13,19 @@ const root = path.resolve(import.meta.dirname, "..");
 const journey = [
   "README.md",
   "docs/README.md",
-  "docs/archive/README.md",
+  "docs/contributor/archive/README.md",
+  "docs/contributor/design.md",
+  "docs/contributor/development.md",
+  "docs/contributor/evidence.md",
+  "docs/contributor/review.md",
+  "docs/contributor/release-administration.md",
+  "docs/contributor/specs/client.md",
+  "docs/contributor/specs/components.md",
+  "docs/contributor/specs/distribution.md",
+  "docs/contributor/specs/integrations.md",
+  "docs/contributor/specs/text-processing.md",
+  "AGENTS.md",
+  ".github/instructions/text-processing.instructions.md",
   "examples/README.md",
   "examples/react-vite/README.md",
 ];
@@ -22,6 +34,27 @@ describe("GitHub Markdown file and anchor parity", () => {
   it("keeps the maintained learning journey on real repository targets", async () => {
     expect(await validateMarkdownLinks(root, journey)).toEqual([]);
   });
+
+  it.each([
+    {
+      file: "packages/text-transform/src/html.ts",
+      anchor: "parsing-and-serialization",
+    },
+    {
+      file: "packages/text-transform/src/normalize.ts",
+      anchor: "normalization",
+    },
+  ])(
+    "keeps $file algorithm links in the owning specification",
+    async ({ file, anchor }) => {
+      const source = await readFile(path.join(root, file), "utf8");
+      const target = /@see \[[^\]]+\]\(([^)]+)\)/u.exec(source)?.[1];
+      expect(target).toBe(
+        `../../../docs/contributor/specs/text-processing.md#${anchor}`,
+      );
+      expect(await validateMarkdownLinks(root, [file])).toEqual([]);
+    },
+  );
 
   it("rejects broken files and anchors but ignores code-fence examples", async () => {
     const fixtureRoot = await mkdtemp(path.join(tmpdir(), "markdown-links-"));

@@ -14,8 +14,8 @@ import process from "node:process";
 const root = path.resolve(import.meta.dirname, "..");
 const compiler = path.join(root, "node_modules", "typescript", "lib", "tsc.js");
 const snippets = [
-  ["packages/client/IMPLEMENTATION.md", "## Ordinary use"],
-  ["packages/web-components/IMPLEMENTATION.md", "## Prebuilt Reader"],
+  ["packages/client/README.md", "## First success"],
+  ["docs/contributor/development.md", "## Prebuilt Reader"],
   ["docs/use-components/use-with-a-framework.md", "## Install and register"],
   ["docs/examples/this-weeks-portion.md", "### The card starts empty"],
 ];
