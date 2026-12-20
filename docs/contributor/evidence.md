@@ -711,7 +711,7 @@ This evidence supports a text-segment projection that accepts one already-resolv
 
 ### December 20, 2026 consolidation status
 
-**Current investigation scope:** the latest reviewed target remains `b61a00d2ae715eeecb68d316d48be0c761f656e6`, not a newly probed or accepted upstream revision. This evidence layer depends on the implementation in [#73](https://github.com/Sefaria/sefaria-frontend-toolkit/pull/73), exact head `bb78c975e9708c7efbb9fd20866c923191cb8b65`. That parent already advances the transport pin to `26503349c8c5d54567fb53c52619ebcca225c484`, provides the 61-operation inventory, and supports independent inline-error status validators. Consolidation preserves that implementation exactly; it does not supersede it, advance its pin, change an overlay, or accept any later contract.
+**Current scope (updated December 20, 2026 by the implementation below):** this layer now implements `b61a00d2ae715eeecb68d316d48be0c761f656e6`; see "December 20, 2026 implementation at `b61a00d2ae715eeecb68d316d48be0c761f656e6`" after the December 17 investigation. It depends on the implementation in [#73](https://github.com/Sefaria/sefaria-frontend-toolkit/pull/73), whose head at the last sync was `f9ad77734f49c69e943edbe494db243cc13b6973`. That parent advances the transport pin to `26503349c8c5d54567fb53c52619ebcca225c484`, provides the 61-operation inventory, and supports independent inline-error status validators; this layer builds on it rather than superseding it. When consolidated on December 20 at parent `bb78c975e9708c7efbb9fd20866c923191cb8b65`, this layer was investigation only and did not advance the pin, change an overlay, or accept a later contract.
 
 **Historical reading rule:** the dated investigations below retain their original findings, source links, exact probe inputs, limits, counterexamples, and validation receipts. Their references to the then-current `main`, unchanged `898feda78d1bd6b24f66305081a54c8cf36406be` pin, 60-operation inventory, unmerged generator work, and missing inline-error support describe the original investigation baseline, not this dependent branch. "Refresh only" classifications are historical proposals, not present acceptance. The November 27 slim-sheet observation closes the November 19 missing-slim-observation gap, but later records identify an independently unresolved collection-sheet `links` variant. The November 12 implementation evidence is retained from the parent without modification. No source reprobes or upstream tests were performed during consolidation.
 
@@ -722,7 +722,7 @@ This evidence supports a text-segment projection that accepts one already-resolv
 | December 14, 2026 | `60312bc495b5aff7925c3e22212d57044c757a49` | `7457f52771966c87b19d1c73b77225585bfbda09` |
 | December 17, 2026 | `b61a00d2ae715eeecb68d316d48be0c761f656e6` | `bcb1d9597e058aa2adc9d6d0f2d37886672b244a` |
 
-**Remaining latest-target gates:** qualify the v3, links, and related strict-reference paths without inferring deployment identity from successful validation; resolve the conditional related sheet-link variant and separately review the full-sheet `via` mismatch; determine admission of API-key requests to the public-data response cache; reconcile shared 403 codes and key-status semantics; qualify KNN request defaults, wrong-type failures, non-empty/conditional responses, and its `AI` namespace. Generation still needs shared response-object reference support and a reviewed 62-operation inventory. The parent's inline-error repair is a prerequisite already present, not a reason to repin the later target or skip its status-specific qualification. All three later overlay guard-update candidates remain unapplied, and human source acceptance remains open.
+**Latest-target gates at consolidation (superseded in part December 20):** qualify the v3, links, and related strict-reference paths without inferring deployment identity from successful validation; resolve the conditional related sheet-link variant and separately review the full-sheet `via` mismatch; determine admission of API-key requests to the public-data response cache; reconcile shared 403 codes and key-status semantics; qualify KNN request defaults, wrong-type failures, non-empty/conditional responses, and its `AI` namespace. Generation still needed shared response-object reference support and a reviewed 62-operation inventory. The parent's inline-error repair was a prerequisite already present, not a reason to skip status-specific qualification. The December 20 implementation closes the related sheet-link, `via`, cache-admission, KNN, namespace, inventory, and shared-response gates and applies the three guard updates; its "Still open" paragraph lists what remains. Human source acceptance remains open.
 
 **Additional historical review provenance from November 27:** the original proposal records [hosted run 45957323372](https://github.com/Sefaria/sefaria-frontend-toolkit/actions/runs/45957323372), with Linux, Windows, and aggregate checks passed on `13971cccfb93c8f21ef7413a25ed2027f69c189e`. It also records a completed PeerPilot review of that head with zero comments after a process-local switch from an incompatible installed CLI to an already-installed compatible CLI. These are preserved receipts from the older proposal, not checks rerun or human review of the consolidated branch. The December 17 proposal's PeerPilot walkthrough exited successfully but excluded the evidence file as too large (zero files reviewed); that coverage gap remains explicit.
 
@@ -1248,6 +1248,97 @@ The shared authentication additions are separate from the three candidate guard 
 [historical77-driftb61-duplicate-keys]: https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/auth-service/internal/authz/decide_test.go#L267-L282
 
 </details>
+
+### December 20, 2026 implementation at `b61a00d2ae715eeecb68d316d48be0c761f656e6`
+
+**Implemented; agent-prepared, not yet human-reviewed.** This layer repins `@sefaria/api-client` to the [target OpenAPI bytes][impl20-openapi], SHA-256 `07594269625c84135a559dbfa2b5cee4a0bf1c940dee54aa7ff77668015ce622`, above the #73 implementation. `pnpm openapi:refresh --commit b61a00d2ae715eeecb68d316d48be0c761f656e6` succeeded once the generator, guard, and overlay changes below were in place. Upstream's own change accounts for most of the shrinkage in `upstream.json`: its 61 inline 403 bodies became one shared `ApiKeyOriginNotAllowed` response reference.
+
+| Area | Change and source |
+| --- | --- |
+| Inventory | The `AI` tag maps to a new `ai` namespace, giving 62 operations in 12 namespaces. `ai.postKnnSearch` is the only new operation; the lexicon-entry operation came from #73. |
+| Shared responses | Validator selection resolves `#/components/responses/*` references to the referenced media type and schema, so all 61 shared 403 references validate the gateway's JSON `ApiKeyError`, including on the PNG image-generation operation. The generated document keeps the reference. |
+| KNN errors | KNN's inline 400, 401, 403, 429, 502, and 503 schemas get status-specific validators in the temporary document only, the same mechanism #73 added for lexicon. |
+| API key | `createSefariaClient({ apiKey })` sends a non-empty key as a default `x-api-key` request header. Generation sets the Hey API SDK plugin's `auth: false`, so generated calls carry no per-operation security metadata. That metadata would add an asynchronous step before every `fetch`, even without a key. With it, a component test's immediate abort ran before its fake `fetch` started, and ten component and example tests failed. Without a key, a key-only operation returns Sefaria's typed 401. |
+| Cache | Keyed GET requests stay cache-eligible; `x-api-key` is part of the cache key, so different keys or keyed and anonymous requests never share an entry. POST operations stay uncached. This resolves the December 17 cache-admission question for public data; a cache hit skips Sefaria's per-request key check and quota accounting until the entry expires. |
+| Guards | The three December 17 candidates were applied unchanged: `versions-contract` path digest `85c9d1e969c6623f1fc9077d00046ce919386cd9a80949092218390515e9f224`, `linker-detection-contract` POST digest `2edc296b32f7d8509bc0315db7fba1d2b326a07750009635fc015867d642a907`, and that guard's exact 200 value gaining the `x-sefaria-key-status` header reference. Their actions are unchanged. |
+| `via` | `SheetsJSON.via` becomes an integer, a string, or null, described as the copied source sheet's ID, not the owner's user ID. Every captured string was digits, but the schema does not require digits. Null has its own `oneOf` branch, as in the overlay's other nullable unions, so null matches exactly one branch. Hey API renders that branch as a value that accepts anything, so generation replaces it with an explicit null, as it already did for those unions. The current [sheet-copy modal][impl20-via-modal] writes an integer, and the [legacy editor][impl20-via-legacy] wrote the source sheet's `id` value; [`get_sheets_for_ref`][impl20-sheets] passes the stored value through. |
+| Related | A new `related-contract` guard pins `RelatedJSON`, the absent `CoreRelatedResponse`, and the 200 reference. The correction requires `links` and `sheets`, reuses the corrected `CoreLinkObject` or `CoreSheetLinkObject` for related links because the [handler][impl20-related] builds both lists with the same `get_links` call, and makes the 200 response the bundle or `CoreErrorResponse`. At the target, `with_sheet_links` is documented as `"0"` or `"1"`. |
+| Sheet links | A new `sheet-link-contract` guard pins `SheetsJSON` and the absent `CoreSheetLinkObject`. Each collection-sheet link is a full [sheet summary][impl20-sheet-link-fields] that [`format_sheet_as_link`][impl20-sheet-link-formatter] extends with collection display fields, `sourceRef`, `sourceHeRef`, and `isSheet`. `CoreSheetLinkObject` is now `SheetsJSON` plus `CoreLinkDisplayMetadata`. It requires `_id`, a string `id`, `type: "sheet"`, both anchor fields, the three link fields, a string or null `dateCreated`, and a numeric `combined_score`, which the builder always writes. `/api/links` shares the schema. The December 17 finding that the captured sheet links "fit" the old schema showed only that they passed it. The old schema did not declare their sheet fields. |
+| KNN request | A new `semantic-search-limit` guard removes the `result_limit` default of 10. The [handler][impl20-knn-limit] reads `result_limit`, then the older `limit`, then 10, through a [clamping helper][impl20-knn-limit-helper]. A schema default would replace a caller's `limit`, which the December 17 investigation warned against. |
+| KNN key errors | A new `semantic-search-key-errors` guard requires `error`, `code`, and `help` on KNN's 401 and 403, because the gateway [writes every denial][impl20-gateway-body] with exactly those fields. The 429 is unchanged, because its JSON source was not found. |
+| POST headers | Generation removes Hey API's POST header spread. It copied `options.headers` into a plain object, which dropped a `Headers` instance, so `find-refs`, `search-wrapper`, and KNN kept the configured key. The client configuration still sends `Content-Type: application/json`. The client also converts header pairs and any other iterable headers value to a local `Headers` object. Hey API recognizes only a local `Headers` instance, so it sent each pair as a numbered header and ignored a `Headers` object from another window, keeping the configured key either way. |
+
+**Deployed observations, December 20, 2026, 09:28–09:35 UTC.** Serial requests to `www.sefaria.org`, made with a Sefaria API key the user created for this work; the key is not recorded. The first batch hit Cloudflare's per-IP limit at the fourteenth request: that and the remaining ten requests received an 8,209-byte HTML 429 with `Retry-After: 10` or `9`. Those eleven were rerun from 09:31 with at least five seconds between requests. No authenticated mutating operation was called. Ten reduced fixtures dated `2026-12-20` in the client fixture manifest come from these captures.
+
+| `POST /api/knn-search` request | Result |
+| --- | --- |
+| No key | 401 `api_key_required` with `WWW-Authenticate: ApiKey realm="sefaria"`. |
+| Key not starting with `sfr_` | 401 `api_key_invalid`. |
+| Unknown `sfr_` key | 401 `api_key_invalid`. |
+| Key in `Authorization` instead of `x-api-key` | 401 `api_key_required`, with a hint to use `x-api-key`. |
+| `result_limit: 3` | 200; three results with `ref`, `url`, `index_title`, `language`, `version_title`, `primary_category`, `all_categories`, and `text`; `x-sefaria-semantic-backend` and `cache-control` headers. |
+| `include_text: false` | 200; the same results without `text`. |
+| `include_linked_refs: true`, `linked_ref_limit: 5` | 200; three results and five `linked_refs` with `ref` and `text`. |
+| The same with `include_text: false` | 200; linked refs carry only `ref`. |
+| `filters` of Talmud and `en` | 200 `{"results":[]}`. |
+| `result_limit: 0` | 200; one result. |
+| Deprecated `limit: 2` | 200; two results. |
+| `result_limit: 1` with `limit: "x"` | 200; one result, so a valid `result_limit` wins over an invalid `limit`. |
+| Missing `query`, or only whitespace | 400 `{"error":"Missing or empty 'query'"}`. |
+| `query: 5` | HTML 500, 34,910 bytes, matching the `.strip()` crash the December 17 investigation predicted from source. Not modeled; the client rejects it as an undocumented response. |
+| Array body, `include_text: "no"`, `filters: "x"`, or invalid JSON | 400 `{error}` with a field-specific message. |
+| With an `Origin` header | 200; the key had no origin restriction, so the 403 was not reached. |
+| `result_limit: 20`, `include_text: false` | 200; twenty results, none with a null `primary_category`. |
+
+| GET request | Result |
+| --- | --- |
+| `/api/v3/texts/Micah.6.8?version=primary` with an unknown `sfr_` key | 200, the same 23,044 bytes as the other three, `x-sefaria-key-status: not_accepted`. |
+| The same with a key not starting with `sfr_` | 200, no key-status header. |
+| The same with the valid key | 200, no key-status header. |
+| The same with a comma-joined repeated key | 200, `x-sefaria-key-status: not_accepted`. |
+| `/api/related/Micah.6.8` | 200; 200 links and 241 full sheets. `via` was null in 237 sheets, the digit string `"76024"` at `sheets[160]`, and the integers 34308, 72477, and 41245 at indexes 219, 227, and 229. |
+| `/api/related/Micah.6.8?with_sheet_links=1` | 200; 202 links, including two `isSheet` collection-sheet links, and 241 slim sheets without `via`. |
+| `/api/related/NotARealBook%201%3A1` | 200 `{"error":"Could not find title in reference: NotARealBook 1.1"}`. |
+| `/api/sheets/ref/Micah.6.8` | 200; a 241-sheet array with the same `via` values. |
+
+The integer `via` values are smaller than the string value, so the string is not simply an older format that later copies replaced. Both forms are current stored data.
+
+**Built-client run, December 20, 2026, 10:34–10:35 UTC.** Nine serial calls through the built client, at least six seconds apart, with the same key except where noted. This run preceded the review fixes below. Keyed KNN returned three results, and two results with three linked refs. A missing query returned a typed 400. A keyless KNN call returned a typed 401 `api_key_required`. A keyed v3 call returned 200 without a key-status header. Related with sheet links returned 202 links, two of them sheet links. Related without them returned 241 sheets, with `via` null 237 times, a string once, and a number three times. An invalid reference returned the HTTP 200 error object, and sheets by reference returned 241 sheets.
+
+**Review follow-up, December 20, 2026.** A three-model code review raised findings that were then checked against the pinned source and the captures above. The sheet-link, KNN request, KNN key-error, `via`, and POST-header rows record the fixes. The client specification's key-status rules now follow the [gateway decision][impl20-gateway-decide] and its [header handling][impl20-gateway-header]. An unknown or revoked `sfr_` key, or any repeated key, gets `x-sefaria-key-status: not_accepted` on an optional-key route. A single legacy key skips the gateway check, and an origin-restricted key used from another origin gets 403 on every route. Union validation errors that name only the root `invalid_union` predate this layer, because `/api/links` already reported them that way. [#81](https://github.com/Sefaria/sefaria-frontend-toolkit/issues/81) tracks them.
+
+The review also asked whether a configured key could reach another site through a redirect. The client sends the key to whatever `baseUrl` the caller sets, and `fetch` keeps the header across redirects. At the pin, the [nginx template][impl20-nginx-www] redirects the bare domain to `www`. Its [module redirects][impl20-nginx-modules] send only the [`sheets`, `collections`, and `profile` prefixes][impl20-modules] to the `voices` subdomain, so no `/api/` route leaves Sefaria. Two keyless GETs agreed, with redirects not followed:
+
+| Request, December 20, 2026 | Result |
+| --- | --- |
+| 12:06:35 UTC, `https://www.sefaria.org/api/v3/texts/Micah.6.8?version=primary` | 200 JSON, no redirect. |
+| 12:06:42 UTC, `https://sefaria.org/api/v3/texts/Micah.6.8?version=primary` | 301 to the same path on `www.sefaria.org`. |
+
+**Fix check, December 20, 2026, 12:40–12:41 UTC.** Six serial calls through the rebuilt client, at least six seconds apart. A client whose default key was an invalid `sfr_` key received the real key through a per-request `Headers` object. KNN then returned 200 with two results, and v3 returned 200 without `x-sefaria-key-status`, so both requests sent the override. A KNN body of `{ query: "mercy", limit: 2 }` parsed through `zSemanticSearchPostData` carried no `result_limit` and returned two results. A keyless KNN call returned 401 `api_key_required` with exactly `code`, `error`, and `help`. Related and links for `Micah 6:8` with sheet links each returned 202 links, including two `type: "sheet"` links that passed the stricter sheet-link schema.
+
+**Second review, December 20, 2026.** The same reviewers checked the fixes. All three found that the new `via` null branch accepted any value; the `via` row records the fix. One reviewer also found the header-pair override, the two missing sheet-link fields, and a repeated legacy key getting `not_accepted`. The December 17 investigation had already found that last case in the gateway's [repeated-key test][driftb61-duplicate-keys]. The rows and the review follow-up above record those fixes. That reviewer also noted that the KNN request schema rejects limits the handler clamps and accepts a blank query. The published 1–100 bounds were kept, because the SDK does not validate request bodies.
+
+**Third review, December 20, 2026.** Two reviewers found nothing more. The third found that a `Headers` object from another window was still ignored, and that the header-pair conversion threw instead of rejecting for an invalid header. The client now converts any iterable headers value and returns a rejected promise when the conversion fails.
+
+**Second fix check, December 20, 2026, 13:28–13:29 UTC.** Four serial calls through the rebuilt client, at least six seconds apart. A client whose default key was an invalid `sfr_` key received the real key as Fetch header pairs. KNN then returned 200 with two results, and v3 returned 200 without `x-sefaria-key-status`. Related for `Micah 6:8` with sheet links returned two sheet links, each with a string `dateCreated` and a numeric `combined_score`. Sheets by reference returned 241 sheets that passed validation, with `via` null 237 times, a string once, and a number three times.
+
+**Still open.** The v3, links, and related strict-reference parsing paths remain unqualified; the December 17 deployed v3 results still contradict the documented 404, and the existing overlay corrections are unchanged. The related handler's `guides` field and its signed-in `private=1` branch remain unmodeled. KNN's 403, JSON 429 `rate_limited`, 502, and 503 responses were not observed. The 403 requires the gateway's three fields from source, and the others come from the declared schemas alone. The shared `ApiKeyError` code enum still admits the two 401-only codes, as declared. The lexicon schemas still do not require their emitted fields. Human source acceptance remains open.
+
+[impl20-openapi]: https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/docs/openAPI.json
+[impl20-via-modal]: https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/static/js/sheets/SheetModals.jsx#L51-L52
+[impl20-via-legacy]: https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/static/js/sheets.js#L3860-L3861
+[impl20-sheets]: https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/sefaria/sheets.py#L1153-L1303
+[impl20-related]: https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/reader/views.py#L3109-L3150
+[impl20-sheet-link-fields]: https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/sefaria/sheets.py#L1249-L1280
+[impl20-sheet-link-formatter]: https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/sefaria/client/wrapper.py#L153-L164
+[impl20-knn-limit]: https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/api/views.py#L414-L420
+[impl20-knn-limit-helper]: https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/api/views.py#L255-L260
+[impl20-gateway-decide]: https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/auth-service/internal/authz/decide.go#L181-L204
+[impl20-gateway-body]: https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/auth-service/internal/authz/decide.go#L238-L241
+[impl20-gateway-header]: https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/auth-service/internal/authz/grpcserver.go#L135-L140
+[impl20-nginx-www]: https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/helm-chart/sefaria/conf/nginx.template.conf.tpl#L234-L236
+[impl20-nginx-modules]: https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/helm-chart/sefaria/conf/nginx.template.conf.tpl#L313-L322
+[impl20-modules]: https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/helm-chart/sefaria/values.yaml#L471-L479
 
 ## Full pinned OpenAPI expansion
 

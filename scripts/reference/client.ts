@@ -27,6 +27,7 @@ const NAMESPACE_ORDER = [
   "collections",
   "misc",
   "ref",
+  "ai",
 ] as const;
 
 const pascal = (name: string) => name[0]!.toUpperCase() + name.slice(1);
