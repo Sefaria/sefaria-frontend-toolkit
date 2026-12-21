@@ -226,21 +226,7 @@ Input `data-sefaria-*` fields are untrusted and removed before canonical output 
 
 ### Public contract
 
-```ts
-type VocalizationMode = "taamim_and_nikkud" | "nikkud" | "none";
-
-applyVocalization(
-  text: string,
-  mode: VocalizationMode,
-  options?: { paseq?: "always" | "after-space" },
-): string;
-
-applyVocalizationToHtml(
-  html: string,
-  mode: VocalizationMode,
-  options?: { paseq?: "always" | "after-space" },
-): string;
-```
+The generated text tools reference owns the signatures for [`applyVocalization`](../../reference/text-transform.md#applyvocalization) and [`applyVocalizationToHtml`](../../reference/text-transform.md#applyvocalizationtohtml), plus [`VocalizationMode`](../../reference/text-transform.md#vocalizationmode) and [`VocalizationOptions`](../../reference/text-transform.md#vocalizationoptions). The behavioral requirements follow here.
 
 Each mode is a preset over separate cantillation and vowel controls. Internal code keeps those controls separate.
 
@@ -291,20 +277,7 @@ Compatibility results must identify the selected behavior and show differing Uni
 
 ### Public contract
 
-```ts
-interface NormalizedFootnote {
-  readonly key: number;
-  readonly markerHtml: string;
-  readonly contentHtml: string | null;
-}
-
-interface NormalizedText {
-  readonly bodyHtml: string;
-  readonly notes: readonly NormalizedFootnote[];
-}
-
-normalizeText(html: string, options?: NormalizeTextOptions): NormalizedText;
-```
+The generated text tools reference owns the [`normalizeText`](../../reference/text-transform.md#normalizetext) signature and the [`NormalizedText`](../../reference/text-transform.md#normalizedtext) and [`NormalizedFootnote`](../../reference/text-transform.md#normalizedfootnote) result shapes. The safety and structure requirements follow here.
 
 `normalizeText` is the only public safety and structure operation. Every option defaults to `true` and can only remove approved features. `allowFootnotes: false` removes recognized marker/body pairs. `allowInlineAnnotations: false` removes commentary, overlay, `sup.itag`, and `sup.endFootnote` metadata. `allowRefLinks: false` and `allowNamedEntities: false` unwrap those anchors to visible children.
 
