@@ -1,45 +1,100 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import process from "node:process";
+import { isMainModule } from "./check.mjs";
+import { PROSE_DIRECTORIES, PROSE_FILES } from "./check-prose.mjs";
+import { npmDocumentationFiles } from "./reference/npm-documentation-inputs.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
-const all = process.argv.includes("--all");
+export async function selectSiteFastCommands(changed) {
+  const files = (changed ?? []).map((file) => file.replaceAll("\\", "/"));
+  const selectAll =
+    changed === undefined ||
+    files.some((file) =>
+      /^(scripts\/(?:check|build|node-tool|setup-agent|generate-package-metadata)|tests\/(?:check-|test-execution-groups\.)|(?:vitest|vite)\.config\.|package\.json$|pnpm-workspace\.yaml$|tsconfig[^/]*\.json$|\.github\/|\.oxlintrc|\.prettier|\.npmrc$)/u.test(
+        file,
+      ),
+    );
+  if (!selectAll && files.length === 0) return [];
 
-const changed = all ? undefined : getChangedFiles();
-const selectAll = changed === undefined;
-const files = changed ?? [];
+  const site =
+    selectAll ||
+    files.some(
+      (file) =>
+        file.startsWith("examples/") ||
+        (file.startsWith("docs/") &&
+          !file.startsWith("docs/contributor/") &&
+          file !== "docs/README.md" &&
+          file !== "docs/.vitepress/theme/README.md"),
+    );
+  const npmInputs = new Set(await npmDocumentationFiles());
+  const reference =
+    selectAll ||
+    files.some(
+      (file) =>
+        npmInputs.has(file) ||
+        /^(docs\/reference\/|packages\/|scripts\/reference\/|tests\/reference-docs\/|pnpm-lock\.yaml$|scripts\/npm-documentation-release\.json$)/u.test(
+          file,
+        ) ||
+        /^examples\/site-snippets\/.*\.html$/u.test(file),
+    );
+  const api =
+    selectAll ||
+    files.some((file) =>
+      /^(docs\/reference\/|packages\/|pnpm-lock\.yaml$)/u.test(file),
+    );
+  const prose =
+    selectAll ||
+    files.some(
+      (file) =>
+        PROSE_FILES.some((page) => file === `docs/${page}`) ||
+        PROSE_DIRECTORIES.some((directory) =>
+          file.startsWith(`docs/${directory}/`),
+        ),
+    );
 
-const commands = [];
-if (selectAll || files.length > 0) {
-  commands.push(["format:check"], ["lint"]);
-}
-if (
-  selectAll ||
-  files.some((file) => file.startsWith("docs/") || file.startsWith("examples/"))
-) {
-  commands.push(["build:site"]);
-  commands.push(["test", "tests/documentation-site.test.ts"]);
-}
-if (
-  selectAll ||
-  files.some((file) =>
-    /^(docs\/reference|packages\/|scripts\/check-api-docs\.mjs|pnpm-lock\.yaml)/u.test(
-      file,
-    ),
-  )
-) {
-  commands.push(["check:api-docs"]);
-}
-if (
-  selectAll ||
-  files.some((file) =>
-    /^(docs\/|README\.md|packages\/.*README\.md)/u.test(file),
-  )
-) {
-  commands.push(["prose:check"]);
+  const commands = [["format:check"], ["lint"]];
+  if (
+    selectAll ||
+    site ||
+    reference ||
+    files.some(
+      (file) =>
+        file === "AGENTS.md" ||
+        file === "scripts/markdown-links.mjs" ||
+        /^tests\/documentation-(?:site|links)\.test\.ts$/u.test(file),
+    ) ||
+    files.some((file) => file.startsWith("docs/"))
+  ) {
+    commands.push([
+      "test",
+      "--project",
+      "node-source",
+      "tests/documentation-site.test.ts",
+      "tests/documentation-links.test.ts",
+    ]);
+  }
+  if (site) commands.push(["build:site"]);
+  else if (reference || api) commands.push(["build"]);
+  if (api) commands.push(["check:api-docs"]);
+  if (reference) commands.push(["metadata:check"], ["reference:check"]);
+  if (prose) commands.push(["prose:check"]);
+  return commands;
 }
 
-for (const args of commands) runPnpm(args);
+export async function runSiteFast({ changed, run = runPnpm }) {
+  for (const args of await selectSiteFastCommands(changed)) {
+    const exitCode = await run(args);
+    if (exitCode !== 0) return exitCode;
+  }
+  return 0;
+}
+
+if (isMainModule(import.meta.url, process.argv[1])) {
+  process.exitCode = await runSiteFast({
+    changed: process.argv.includes("--all") ? undefined : getChangedFiles(),
+  });
+}
 
 function getChangedFiles() {
   const base =
@@ -74,7 +129,7 @@ function runPnpm(args) {
     stdio: "inherit",
     windowsHide: true,
   });
-  if (result.status !== 0) process.exit(result.status ?? 1);
+  return result.status ?? 1;
 }
 
 function quoteArgument(value) {
