@@ -2,6 +2,7 @@ import { createClient } from "@hey-api/client-fetch";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import {
+  ai,
   calendars,
   createSefariaClient,
   index,
@@ -9,6 +10,7 @@ import {
   misc,
   ref,
   related,
+  sheets,
   text,
   topic,
   type SefariaClientOptions,
@@ -19,12 +21,23 @@ import {
   validateResponse,
   type ResponseValidatorLookup,
 } from "../src/validation.js";
+import knnBasicFixture from "./fixtures/knn-search-basic-2026-12-20.json" with { type: "json" };
+import knnFilteredEmptyFixture from "./fixtures/knn-search-filtered-empty-2026-12-20.json" with { type: "json" };
+import knnKeyRequiredFixture from "./fixtures/knn-search-key-required-2026-12-20.json" with { type: "json" };
+import knnLinkedFixture from "./fixtures/knn-search-linked-2026-12-20.json" with { type: "json" };
+import knnLinkedNoTextFixture from "./fixtures/knn-search-linked-no-text-2026-12-20.json" with { type: "json" };
+import knnMissingQueryFixture from "./fixtures/knn-search-missing-query-2026-12-20.json" with { type: "json" };
 import lexiconEntryFixture from "./fixtures/lexicon-entry-bdb-2026-11-12.json" with { type: "json" };
+import relatedErrorFixture from "./fixtures/related-error-2026-12-20.json" with { type: "json" };
+import relatedSheetLinksFixture from "./fixtures/related-sheet-links-2026-12-20.json" with { type: "json" };
+import relatedSheetViaFixture from "./fixtures/related-sheet-via-2026-12-20.json" with { type: "json" };
+import sheetsRefViaFixture from "./fixtures/sheets-ref-via-2026-12-20.json" with { type: "json" };
 
 const { getIndexV2, getShape } = index;
 const { getAsyncTaskStatus, getImgGen, postFindRefs } = misc;
 const { getRef } = ref;
-const { getLinks } = related;
+const { getLinks, getRelated } = related;
+const { getSheetsByRef } = sheets;
 const { getTextVersions, getV3Texts } = text;
 const { getAllTopics } = topic;
 
@@ -1160,5 +1173,400 @@ describe("generated Sefaria SDK", () => {
         path: { tref: "Genesis 1:1" },
       }),
     ).rejects.toBe(failure);
+  });
+});
+
+describe("API keys, semantic search, and related corrections", () => {
+  const apiKey = "sfr_test-project-key";
+  const otherApiKey = "sfr_other-project-key";
+  const knnBody = {
+    query: "Why do we rest on the seventh day?",
+    result_limit: 3,
+  };
+  const originNotAllowed = {
+    error:
+      "This key only accepts requests from its registered domain and its subdomains, and a request without an Origin header is not one. Turn the restriction off for keys used from a server, script, app or agent.",
+    code: "origin_not_allowed",
+    help: "https://developers.sefaria.org/docs/how-to-get-and-use-a-sefaria-api-key#origin_not_allowed",
+  };
+
+  function requestOf(input: Parameters<typeof fetch>[0]): Request {
+    return input instanceof Request ? input : new Request(input);
+  }
+
+  it("sends a configured key only in the x-api-key header", async () => {
+    const requests: Request[] = [];
+    const client = createSefariaClient({
+      apiKey,
+      cache: false,
+      fetch: async (input) => {
+        const request = requestOf(input);
+        requests.push(request);
+        return request.url.endsWith("/api/knn-search")
+          ? jsonResponse(knnBasicFixture)
+          : jsonResponse([]);
+      },
+    });
+
+    await getTextVersions({ client, path: { tref: "Micah 6:8" } });
+    const search = await ai.postKnnSearch({ client, body: knnBody });
+
+    expect(search.data).toEqual(knnBasicFixture);
+    expect(requests.map(({ headers }) => headers.get("x-api-key"))).toEqual([
+      apiKey,
+      apiKey,
+    ]);
+    expect(requests.map(({ headers }) => headers.get("authorization"))).toEqual(
+      [null, null],
+    );
+    expect(requests.some(({ url }) => url.includes(apiKey))).toBe(false);
+    expect(await requests[1]?.json()).toEqual(knnBody);
+  });
+
+  it.each([
+    ["a Headers object", new Headers({ "x-api-key": otherApiKey })],
+    ["a plain object", { "x-api-key": otherApiKey }],
+    ["header pairs", [["x-api-key", otherApiKey]] as [string, string][]],
+    // Stands in for a Headers object from another window: iterable, but not an
+    // instance of this window's Headers.
+    [
+      "a Headers object from another window",
+      {
+        *[Symbol.iterator]() {
+          yield ["x-api-key", otherApiKey] as [string, string];
+        },
+      } as unknown as Headers,
+    ],
+  ])(
+    "lets %s replace the configured key on GET and POST",
+    async (_name, headers) => {
+      const requests: Request[] = [];
+      const client = createSefariaClient({
+        apiKey,
+        cache: false,
+        fetch: async (input) => {
+          const request = requestOf(input);
+          requests.push(request);
+          return request.url.endsWith("/api/knn-search")
+            ? jsonResponse(knnBasicFixture)
+            : jsonResponse([]);
+        },
+      });
+
+      await getTextVersions({ client, path: { tref: "Micah 6:8" }, headers });
+      await ai.postKnnSearch({ client, body: knnBody, headers });
+
+      expect(
+        requests.map((request) => request.headers.get("x-api-key")),
+      ).toEqual([otherApiKey, otherApiKey]);
+      expect(requests[1]?.headers.get("content-type")).toBe("application/json");
+    },
+  );
+
+  it("rejects invalid header pairs on GET and POST without throwing", async () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    const client = createSefariaClient({
+      apiKey,
+      cache: false,
+      fetch: fetchMock,
+    });
+    const headers: [string, string][] = [["bad header", "value"]];
+    const calls: Promise<unknown>[] = [];
+
+    expect(() => {
+      calls.push(
+        getTextVersions({ client, path: { tref: "Micah 6:8" }, headers }),
+        ai.postKnnSearch({ client, body: knnBody, headers }),
+      );
+    }).not.toThrow();
+    for (const call of calls) {
+      await expect(call).rejects.toBeInstanceOf(TypeError);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["without a key", undefined],
+    ["with a key", "sfr_synchronous_key"],
+  ])(
+    "starts the fetch synchronously %s so an immediate abort still reaches it",
+    async (_name, key) => {
+      const fetchMock = vi.fn<typeof fetch>(
+        async (input, init) =>
+          new Promise<Response>((_resolve, reject) => {
+            const request =
+              input instanceof Request ? input : new Request(input, init);
+            request.signal.addEventListener(
+              "abort",
+              () => reject(request.signal.reason),
+              { once: true },
+            );
+          }),
+      );
+      const client = createSefariaClient({
+        ...(key === undefined ? {} : { apiKey: key }),
+        cache: false,
+        fetch: fetchMock,
+      });
+      const controller = new AbortController();
+
+      const pending = getTextVersions({
+        client,
+        path: { tref: "Micah 6:8" },
+        signal: controller.signal,
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      controller.abort(new DOMException("Stopped.", "AbortError"));
+
+      await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    },
+  );
+
+  it("returns Sefaria's typed 401 when a required key is absent", async () => {
+    const requests: Request[] = [];
+    const client = createSefariaClient({
+      fetch: async (input) => {
+        requests.push(requestOf(input));
+        return jsonResponse(knnKeyRequiredFixture, 401, {
+          headers: { "www-authenticate": 'ApiKey realm="sefaria"' },
+        });
+      },
+    });
+
+    const result = await ai.postKnnSearch({ client, body: knnBody });
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.headers.has("x-api-key")).toBe(false);
+    expect(result.data).toBeUndefined();
+    expect(result.error).toEqual(knnKeyRequiredFixture);
+    expect(result.response?.status).toBe(401);
+  });
+
+  it("rejects an empty or non-string key", () => {
+    expect(() => createSefariaClient({ apiKey: "" })).toThrowError(TypeError);
+    expect(() =>
+      createSefariaClient({ apiKey: 5 as unknown as string }),
+    ).toThrowError(TypeError);
+  });
+
+  it("caches keyed public GET responses separately for each key", async () => {
+    const sentKeys: (string | null)[] = [];
+    const client = createSefariaClient({
+      apiKey,
+      fetch: async (input) => {
+        sentKeys.push(requestOf(input).headers.get("x-api-key"));
+        return jsonResponse([]);
+      },
+    });
+    const path = { tref: "Micah 6:8" };
+    const otherKey = { "x-api-key": otherApiKey };
+
+    await getTextVersions({ client, path });
+    await getTextVersions({ client, path });
+    await getTextVersions({ client, path, headers: otherKey });
+    await getTextVersions({ client, path, headers: otherKey });
+    await getTextVersions({ client, path, headers: { "x-api-key": null } });
+
+    expect(sentKeys).toEqual([apiKey, otherApiKey, null]);
+  });
+
+  it.each([
+    ["ordinary", knnBasicFixture],
+    ["linked-reference", knnLinkedFixture],
+    ["text-free linked-reference", knnLinkedNoTextFixture],
+    ["filtered empty", knnFilteredEmptyFixture],
+  ])(
+    "validates the captured %s semantic-search response without caching it",
+    async (_name, fixture) => {
+      const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse(fixture));
+      const client = createSefariaClient({ apiKey, fetch: fetchMock });
+
+      const first = await ai.postKnnSearch({ client, body: knnBody });
+      await ai.postKnnSearch({ client, body: knnBody });
+
+      expect(first.data).toEqual(fixture);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("rejects a semantic-search success without results", async () => {
+    const client = createSefariaClient({
+      apiKey,
+      fetch: async () => jsonResponse({}),
+    });
+
+    await expect(
+      ai.postKnnSearch({ client, body: knnBody }),
+    ).rejects.toMatchObject({
+      operationId: "post-knn-search",
+      status: 200,
+      issues: [expect.objectContaining({ instancePath: "/results" })],
+    });
+  });
+
+  it("returns a semantic-search request failure as a typed error", async () => {
+    const client = createSefariaClient({
+      apiKey,
+      fetch: async () => jsonResponse(knnMissingQueryFixture, 400),
+    });
+
+    const result = await ai.postKnnSearch({
+      client,
+      body: { result_limit: 1 } as unknown as typeof knnBody,
+    });
+
+    expect(result.error).toEqual(knnMissingQueryFixture);
+    expect(result.response?.status).toBe(400);
+  });
+
+  it.each([
+    [401, knnKeyRequiredFixture],
+    [403, originNotAllowed],
+  ])(
+    "rejects a semantic-search %i key error without its help link",
+    async (status, payload) => {
+      const { help: _help, ...withoutHelp } = payload;
+      const client = createSefariaClient({
+        apiKey,
+        fetch: async () => jsonResponse(withoutHelp, status),
+      });
+
+      await expect(
+        ai.postKnnSearch({ client, body: knnBody }),
+      ).rejects.toMatchObject({ operationId: "post-knn-search", status });
+    },
+  );
+
+  it("returns the shared key-origin 403 as a typed JSON error on JSON and PNG operations", async () => {
+    const client = createSefariaClient({
+      apiKey,
+      fetch: async () => jsonResponse(originNotAllowed, 403),
+    });
+
+    const versions = await getTextVersions({
+      client,
+      path: { tref: "Micah 6:8" },
+    });
+    const image = await getImgGen({ client, path: { tref: "Micah 6:8" } });
+
+    expect(versions.error).toEqual(originNotAllowed);
+    expect(image.error).toEqual(originNotAllowed);
+    expect(image.response?.status).toBe(403);
+  });
+
+  it("rejects an edge HTML 429 as a contract mismatch that keeps Retry-After", async () => {
+    const fetchMock = vi.fn<typeof fetch>(
+      async () =>
+        new Response("<!DOCTYPE html><title>Error 1015</title>", {
+          status: 429,
+          headers: {
+            "content-type": "text/html; charset=UTF-8",
+            "retry-after": "10",
+          },
+        }),
+    );
+    const client = createSefariaClient({ apiKey, fetch: fetchMock });
+
+    const search = await ai.postKnnSearch({ client, body: knnBody }).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(search).toBeInstanceOf(SefariaContractError);
+    expect(search).toMatchObject({
+      status: 429,
+      issues: [expect.objectContaining({ keyword: "content-type" })],
+    });
+    expect(
+      (search as SefariaContractError).response.headers.get("retry-after"),
+    ).toBe("10");
+    await expect(
+      getTextVersions({ client, path: { tref: "Micah 6:8" } }),
+    ).rejects.toMatchObject({
+      status: 429,
+      issues: [expect.objectContaining({ keyword: "undocumented-status" })],
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps string, integer, and null sheet via values", async () => {
+    const client = createSefariaClient({
+      cache: false,
+      fetch: async (input) =>
+        jsonResponse(
+          requestOf(input).url.includes("/api/related/")
+            ? relatedSheetViaFixture
+            : sheetsRefViaFixture,
+        ),
+    });
+
+    const relatedResult = await getRelated({
+      client,
+      path: { tref: "Micah 6:8" },
+    });
+    const sheetsResult = await getSheetsByRef({
+      client,
+      path: { ref: "Micah 6:8" },
+    });
+
+    expect(relatedResult.data).toEqual(relatedSheetViaFixture);
+    expect(sheetsResult.data).toEqual(sheetsRefViaFixture);
+  });
+
+  it("keeps collection-sheet links on related responses", async () => {
+    const client = createSefariaClient({
+      fetch: async () => jsonResponse(relatedSheetLinksFixture),
+    });
+
+    const result = await getRelated({
+      client,
+      path: { tref: "Micah 6:8" },
+      query: { with_sheet_links: "1" },
+    });
+
+    expect(result.data).toEqual(relatedSheetLinksFixture);
+  });
+
+  it("rejects a collection-sheet link without its anchor reference", async () => {
+    const sheetLink = relatedSheetLinksFixture.links.find(
+      (link) => "isSheet" in link,
+    ) as Record<string, unknown>;
+    const { anchorRef: _anchorRef, ...withoutAnchor } = sheetLink;
+    const client = createSefariaClient({
+      fetch: async () =>
+        jsonResponse({ ...relatedSheetLinksFixture, links: [withoutAnchor] }),
+    });
+
+    await expect(
+      getRelated({
+        client,
+        path: { tref: "Micah 6:8" },
+        query: { with_sheet_links: "1" },
+      }),
+    ).rejects.toMatchObject({ operationId: "get-related", status: 200 });
+  });
+
+  it("distinguishes a related HTTP 200 error from an incomplete bundle", async () => {
+    const client = createSefariaClient({
+      cache: false,
+      fetch: async (input) =>
+        jsonResponse(
+          requestOf(input).url.includes("NotARealBook")
+            ? relatedErrorFixture
+            : {},
+        ),
+    });
+
+    const result = await getRelated({
+      client,
+      path: { tref: "NotARealBook 1:1" },
+    });
+
+    expect(result.data).toEqual(relatedErrorFixture);
+    await expect(
+      getRelated({ client, path: { tref: "Micah 6:8" } }),
+    ).rejects.toMatchObject({
+      operationId: "get-related",
+      status: 200,
+    });
   });
 });

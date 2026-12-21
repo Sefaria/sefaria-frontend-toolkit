@@ -19,7 +19,7 @@ The toolkit keeps a copy of Sefaria's description. It doesn't fetch a new one at
 From that copy, `pnpm openapi:generate` produces:
 
 - the types
-- one function for each of the 61 operations
+- one function for each of the 62 operations
 - the schemas and response validators
 
 A schema states which fields a JSON body must have and what type each one is. Generated files sit under `packages/client/src/generated`. Each has a header that says "Do not edit" and names the Sefaria commit. Running `pnpm openapi:check` regenerates the files and fails if the committed ones are stale.
@@ -84,6 +84,22 @@ By default, a documented non-2xx response whose body passes validation comes bac
 
 A network failure or an abort passes through unchanged. The client doesn't turn either one into empty data.
 
+## API keys
+
+Most operations work without a key. A few, such as semantic search (`ai.postKnnSearch`), need one. Pass the key when you create the client:
+
+```ts
+const client = createSefariaClient({ apiKey: sefariaApiKey });
+```
+
+The client sends the key in the `x-api-key` header on every request, to whatever `baseUrl` you configure. Use a key only with Sefaria or a server you trust. The client doesn't check which operations need a key. Without one, a key-only operation returns Sefaria's HTTP 401 error in `result.error`.
+
+Sefaria reports a key problem in different ways:
+
+- If a key that starts with `sfr_` is unknown or revoked, an operation that doesn't need a key still answers as if no key was sent. The same happens when a request repeats the `x-api-key` header. The response then carries `x-sefaria-key-status: not_accepted`.
+- An accepted key gets no such header. A single older key without the `sfr_` prefix doesn't get it either, so a missing header doesn't prove that the key was accepted.
+- A key limited to one website gets an HTTP 403 `origin_not_allowed` error from any other origin, including a server that sends no `Origin`.
+
 ## The response cache
 
 Each client has its own in-memory cache. Clients don't share a cache, and the cache isn't saved anywhere. When you discard the client, its cache goes with it.
@@ -117,7 +133,7 @@ It doesn't store any of these:
 - a few operations the client marks as not cacheable
 - error-shaped answers
 
-The cache key includes the method, the URL, the headers, and the fetch settings.
+The cache key includes the method, the URL, the headers, and the fetch settings. An API key is a header, so a request with a key can be cached, but never answers a request with a different key or none.
 
 A cache hit means fewer network requests. The data is the same validated data the first request returned. The cache doesn't change who owns the data or what it looks like.
 

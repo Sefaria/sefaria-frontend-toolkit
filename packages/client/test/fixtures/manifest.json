@@ -118,5 +118,55 @@
     "source": "https://www.sefaria.org/api/links/Genesis%201%3A1?with_text=1&with_sheet_links=0",
     "capturedAt": "2026-09-06",
     "reduction": "Retains complete Rashi on Genesis and Targum Jonathan on Genesis records; other records omitted. Counts apply to this reduced fixture only."
+  },
+  "knn-search-basic-2026-12-20.json": {
+    "source": "https://www.sefaria.org/api/knn-search",
+    "capturedAt": "2026-12-20",
+    "reduction": "Unmodified deployed HTTP 200 payload for POST JSON {\"query\":\"Why do we rest on the seventh day?\",\"result_limit\":3} sent with a valid x-api-key header that is not recorded. Response headers included X-Sefaria-Semantic-Backend: new and Cache-Control: no-store."
+  },
+  "knn-search-linked-2026-12-20.json": {
+    "source": "https://www.sefaria.org/api/knn-search",
+    "capturedAt": "2026-12-20",
+    "reduction": "Unmodified deployed HTTP 200 payload for POST JSON {\"query\":\"giving someone the benefit of the doubt\",\"result_limit\":3,\"include_linked_refs\":true,\"linked_ref_limit\":5} with an unrecorded valid key. Every linked_refs entry has only ref and text; chunk and omitted-text variants are source-backed but were not observed."
+  },
+  "knn-search-linked-no-text-2026-12-20.json": {
+    "source": "https://www.sefaria.org/api/knn-search",
+    "capturedAt": "2026-12-20",
+    "reduction": "Unmodified deployed HTTP 200 payload for POST JSON {\"query\":\"Why do we rest on the seventh day?\",\"result_limit\":3,\"include_text\":false,\"include_linked_refs\":true,\"linked_ref_limit\":5} with an unrecorded valid key; results and linked_refs omit text."
+  },
+  "knn-search-filtered-empty-2026-12-20.json": {
+    "source": "https://www.sefaria.org/api/knn-search",
+    "capturedAt": "2026-12-20",
+    "reduction": "Unmodified deployed HTTP 200 empty result for POST JSON {\"query\":\"Why do we rest on the seventh day?\",\"result_limit\":2,\"filters\":{\"primary_category\":\"Talmud\",\"language\":\"en\"}} with an unrecorded valid key."
+  },
+  "knn-search-missing-query-2026-12-20.json": {
+    "source": "https://www.sefaria.org/api/knn-search",
+    "capturedAt": "2026-12-20",
+    "reduction": "Unmodified deployed HTTP 400 payload for POST JSON {\"result_limit\":1} with an unrecorded valid key."
+  },
+  "knn-search-key-required-2026-12-20.json": {
+    "source": "https://www.sefaria.org/api/knn-search",
+    "capturedAt": "2026-12-20",
+    "reduction": "Unmodified deployed HTTP 401 payload for POST JSON {\"query\":\"Why do we rest on the seventh day?\",\"result_limit\":3} without x-api-key. The response carried WWW-Authenticate: ApiKey realm=\"sefaria\"."
+  },
+  "related-sheet-via-2026-12-20.json": {
+    "source": "https://www.sefaria.org/api/related/Micah.6.8",
+    "capturedAt": "2026-12-20",
+    "reduction": "Retains the first link, the first topic, the only manuscript and the empty notes, media and guides arrays. Retains full sheets at deployed indexes 0, 160 and 219, whose via values are null, the string \"76024\" and the integer 34308; the other 238 sheets and 199 links are omitted."
+  },
+  "related-sheet-links-2026-12-20.json": {
+    "source": "https://www.sefaria.org/api/related/Micah.6.8?with_sheet_links=1",
+    "capturedAt": "2026-12-20",
+    "reduction": "Retains the first ordinary link, both isSheet collection-sheet links, the first two slim sheets, the first topic, the only manuscript and the empty notes, media and guides arrays; 199 other links and 239 slim sheets are omitted."
+  },
+  "related-error-2026-12-20.json": {
+    "source": "https://www.sefaria.org/api/related/NotARealBook%201%3A1",
+    "capturedAt": "2026-12-20",
+    "reduction": "Unmodified deployed HTTP 200 error payload."
+  },
+  "sheets-ref-via-2026-12-20.json": {
+    "source": "https://www.sefaria.org/api/sheets/ref/Micah.6.8",
+    "capturedAt": "2026-12-20",
+    "reduction": "Retains deployed array indexes 0, 160 and 219, whose via values are null, the string \"76024\" and the integer 34308; the other 238 sheets are omitted."
   }
 }

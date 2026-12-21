@@ -21,6 +21,15 @@ export interface SefariaClientOptions {
   readonly fetch?: typeof fetch;
   /** Bounded per-client response caching. Enabled with defaults when omitted. */
   readonly cache?: false | SefariaCacheOptions;
+  /**
+   * Sefaria project API key, sent only in the `x-api-key` header.
+   *
+   * Optional except for operations that require a key, such as
+   * `ai.postKnnSearch`; without one, those resolve to Sefaria's typed HTTP 401
+   * error. Keyed responses remain cacheable and never share entries with
+   * requests sent under a different key or without a key.
+   */
+  readonly apiKey?: string;
 }
 
 const sefariaClientBrand: unique symbol = Symbol("SefariaClient");
@@ -95,6 +104,12 @@ export interface SefariaClient {
 export function createSefariaClient(
   options: SefariaClientOptions = {},
 ): SefariaClient {
+  if (
+    options.apiKey !== undefined &&
+    (typeof options.apiKey !== "string" || options.apiKey === "")
+  ) {
+    throw new TypeError("Sefaria API key must be a non-empty string.");
+  }
   const fetchImplementation: typeof fetch = (input, init) =>
     (options.fetch ?? globalThis.fetch)(input, init);
   const responseCache =
@@ -103,6 +118,9 @@ export function createSefariaClient(
       : createSefariaResponseCache(fetchImplementation, options.cache);
   const config: Config = {
     baseUrl: options.baseUrl ?? "https://www.sefaria.org",
+    ...(options.apiKey !== undefined
+      ? { headers: { "x-api-key": options.apiKey } }
+      : {}),
     ...(responseCache !== undefined
       ? { fetch: responseCache.fetch }
       : options.fetch !== undefined
@@ -131,11 +149,53 @@ export function createSefariaClient(
   const facade: SefariaClient = {
     [sefariaClientBrand]: true,
     clearCache: () => responseCache?.clear(),
-    get: client.get,
-    post: client.post,
+    get: <
+      TData = unknown,
+      TError = unknown,
+      ThrowOnError extends boolean = false,
+    >(
+      requestOptions: SefariaGetOptions<ThrowOnError>,
+    ) =>
+      withLocalHeaders(requestOptions, (options) =>
+        client.get<TData, TError, ThrowOnError, "fields">(options),
+      ),
+    post: <
+      TData = unknown,
+      TError = unknown,
+      ThrowOnError extends boolean = false,
+    >(
+      requestOptions: SefariaPostOptions<ThrowOnError>,
+    ) =>
+      withLocalHeaders(requestOptions, (options) =>
+        client.post<TData, TError, ThrowOnError, "fields">(options),
+      ),
   };
   sefariaClients.add(facade);
   return Object.freeze(facade);
+}
+
+// Hey API recognizes Headers with instanceof and merges anything else with
+// Object.entries. That drops a Headers object from another window and turns
+// header pairs into numbered headers, so either would keep the configured key.
+function withLocalHeaders<
+  Options extends { readonly headers?: unknown },
+  Result extends Promise<unknown>,
+>(requestOptions: Options, send: (options: Options) => Result): Result {
+  const { headers } = requestOptions;
+  if (
+    headers === null ||
+    typeof headers !== "object" ||
+    !(Symbol.iterator in headers)
+  ) {
+    return send(requestOptions);
+  }
+  let localHeaders: Headers;
+  try {
+    localHeaders = new Headers(headers as HeadersInit);
+  } catch (error) {
+    return Promise.reject(error) as Result;
+  }
+  return send({ ...requestOptions, headers: localHeaders });
 }
 
 /** Rejects clients that were not created by {@link createSefariaClient}. */

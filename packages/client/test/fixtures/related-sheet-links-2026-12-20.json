@@ -1,0 +1,234 @@
+{
+  "links": [
+    {
+      "_id": "5396837dfbfba24fa9b34fae",
+      "index_title": "Kuzari",
+      "category": "Jewish Thought",
+      "type": "",
+      "ref": "Kuzari 2:48",
+      "anchorRef": "Micah 6:8",
+      "anchorRefExpanded": ["Micah 6:8"],
+      "sourceRef": "Kuzari 2:48",
+      "sourceHeRef": "הכוזרי ב׳:מ״ח",
+      "anchorVerse": 8,
+      "sourceHasEn": true,
+      "compDate": [1120, 1140],
+      "commentaryNum": 2.0048,
+      "collectiveTitle": {
+        "en": "Kuzari",
+        "he": "הכוזרי"
+      },
+      "heTitle": "הכוזרי"
+    },
+    {
+      "owner": 54380,
+      "_id": "5c7e6861a5b958ffd6ec3f02",
+      "id": "160619",
+      "public": true,
+      "title": "פרשת בלק תשכ\"ה - הפטרה - והיה שארית יעקב",
+      "sheetUrl": "/sheets/160619",
+      "anchorRef": "Micah 6:8",
+      "anchorRefExpanded": ["Micah 6:8"],
+      "options": {
+        "boxed": 0,
+        "numbered": 0,
+        "assignable": 0,
+        "language": "hebrew",
+        "langLayout": "heRight",
+        "highlightMode": 0,
+        "bsd": 0,
+        "collaboration": "none",
+        "layout": "sideBySide",
+        "divineNames": "noSub"
+      },
+      "collectionTOC": {
+        "categories": ["Tanakh", "Modern Commentary on Tanakh"],
+        "description": "<span class=\"dedication\">In loving memory of our mother, grandmother, and great-grandmother Miriam Magda Reichner<br>The Rubinstein, Koschitzky &amp; Pertman families<br> Toronto, Canada and Raanana, Israel</span>",
+        "heTitle": "גיליונות נחמה",
+        "dependence": "Commentary",
+        "title": "The Nechama Leibowitz Collection",
+        "enShortDesc": "20th-century collection of worksheets with questions on the Torah and traditional commentators created by a pioneering educator and scholar.",
+        "heShortDesc": "אוסף דפי לימוד ובו שאלות על המקרא ועל פרשני המקרא שחיברה מורה וחוקרת חלוצית במאה ה-20.",
+        "heDescription": "<span class=\"dedication\">לעילוי נשמת אמנו, סבתנו, וסבתא רבתא שלנו מרים רייכנער<br>נדבת משפחות רובינשטיין, קושיצקי ופרטמן<br>טורונטו, קנדה ורעננה, ישראל</span>",
+        "collectiveTitle": {
+          "en": "Nechama Leibowitz",
+          "he": "נחמה ליבוביץ"
+        }
+      },
+      "ownerName": "Nechama Leibowitz",
+      "via": null,
+      "viaOwnerName": null,
+      "assignerName": null,
+      "viaOwnerProfileUrl": null,
+      "assignerProfileUrl": null,
+      "ownerProfileUrl": "/profile/nechama-leibowitz",
+      "ownerImageUrl": "https://storage.googleapis.com/sefaria-profile-pictures/nechama-leibowitz-1626798784-small.png",
+      "status": "public",
+      "views": 2295,
+      "topics": [
+        {
+          "slug": "parashat-balak",
+          "asTyped": "Balak",
+          "en": "Balak",
+          "he": "פרשת בלק"
+        }
+      ],
+      "likes": [],
+      "summary": "1965 (תשכ\"ה)<br><a href=\"http://www.nechama.org.il/pdf/192.pdf\" target=\"_blank\">View Original צפה בגרסת המקור</a>",
+      "attribution": null,
+      "is_featured": false,
+      "category": "Commentary",
+      "type": "sheet",
+      "dateCreated": "2019-03-05T15:19:52.091184",
+      "combined_score": 0.7229971890372453,
+      "collectiveTitle": {
+        "en": "Nechama Leibowitz",
+        "he": "נחמה ליבוביץ"
+      },
+      "index_title": "Nechama Leibowitz",
+      "sourceRef": "פרשת בלק תשכ\"ה - הפטרה - והיה שארית יעקב",
+      "sourceHeRef": "פרשת בלק תשכ\"ה - הפטרה - והיה שארית יעקב",
+      "isSheet": true
+    },
+    {
+      "owner": 54380,
+      "_id": "5c7e6861a5b958ffd6ec3f02",
+      "id": "160619",
+      "public": true,
+      "title": "פרשת בלק תשכ\"ה - הפטרה - והיה שארית יעקב",
+      "sheetUrl": "/sheets/160619",
+      "anchorRef": "Micah 6:8",
+      "anchorRefExpanded": ["Micah 6:8"],
+      "options": {
+        "boxed": 0,
+        "numbered": 0,
+        "assignable": 0,
+        "language": "hebrew",
+        "langLayout": "heRight",
+        "highlightMode": 0,
+        "bsd": 0,
+        "collaboration": "none",
+        "layout": "sideBySide",
+        "divineNames": "noSub"
+      },
+      "collectionTOC": {
+        "categories": ["Tanakh", "Modern Commentary on Tanakh"],
+        "description": "<span class=\"dedication\">In loving memory of our mother, grandmother, and great-grandmother Miriam Magda Reichner<br>The Rubinstein, Koschitzky &amp; Pertman families<br> Toronto, Canada and Raanana, Israel</span>",
+        "heTitle": "גיליונות נחמה",
+        "dependence": "Commentary",
+        "title": "The Nechama Leibowitz Collection",
+        "enShortDesc": "20th-century collection of worksheets with questions on the Torah and traditional commentators created by a pioneering educator and scholar.",
+        "heShortDesc": "אוסף דפי לימוד ובו שאלות על המקרא ועל פרשני המקרא שחיברה מורה וחוקרת חלוצית במאה ה-20.",
+        "heDescription": "<span class=\"dedication\">לעילוי נשמת אמנו, סבתנו, וסבתא רבתא שלנו מרים רייכנער<br>נדבת משפחות רובינשטיין, קושיצקי ופרטמן<br>טורונטו, קנדה ורעננה, ישראל</span>",
+        "collectiveTitle": {
+          "en": "Nechama Leibowitz",
+          "he": "נחמה ליבוביץ"
+        }
+      },
+      "ownerName": "Nechama Leibowitz",
+      "via": null,
+      "viaOwnerName": null,
+      "assignerName": null,
+      "viaOwnerProfileUrl": null,
+      "assignerProfileUrl": null,
+      "ownerProfileUrl": "/profile/nechama-leibowitz",
+      "ownerImageUrl": "https://storage.googleapis.com/sefaria-profile-pictures/nechama-leibowitz-1626798784-small.png",
+      "status": "public",
+      "views": 2295,
+      "topics": [
+        {
+          "slug": "parashat-balak",
+          "asTyped": "Balak",
+          "en": "Balak",
+          "he": "פרשת בלק"
+        }
+      ],
+      "likes": [],
+      "summary": "1965 (תשכ\"ה)<br><a href=\"http://www.nechama.org.il/pdf/192.pdf\" target=\"_blank\">View Original צפה בגרסת המקור</a>",
+      "attribution": null,
+      "is_featured": false,
+      "category": "Commentary",
+      "type": "sheet",
+      "dateCreated": "2019-03-05T15:19:52.091184",
+      "combined_score": 0.7229971890372453,
+      "collectiveTitle": {
+        "en": "Nechama Leibowitz",
+        "he": "נחמה ליבוביץ"
+      },
+      "index_title": "Nechama Leibowitz",
+      "sourceRef": "פרשת בלק תשכ\"ה - הפטרה - והיה שארית יעקב",
+      "sourceHeRef": "פרשת בלק תשכ\"ה - הפטרה - והיה שארית יעקב",
+      "isSheet": true
+    }
+  ],
+  "sheets": [
+    {
+      "id": "364231",
+      "owner": 70832,
+      "anchorRef": "Micah 6:8",
+      "anchorRefExpanded": ["Micah 6:8"]
+    },
+    {
+      "id": "17480",
+      "owner": 6495,
+      "anchorRef": "Micah 6:8",
+      "anchorRefExpanded": ["Micah 6:8"]
+    }
+  ],
+  "notes": [],
+  "topics": [
+    {
+      "linkType": "about",
+      "class": "refTopic",
+      "dataSource": {
+        "en": "Aspaklaria",
+        "he": "אספקלריא",
+        "slug": "aspaklaria"
+      },
+      "is_sheet": false,
+      "order": {
+        "tfidf": 85.19510626710994,
+        "numDatasource": 1,
+        "availableLangs": ["en", "he"],
+        "comp_date": -750,
+        "order_id": "A00000101400060008",
+        "pr": 4.400160415287904,
+        "numSources": 285
+      },
+      "topic": "purpose-of-life",
+      "title": {
+        "en": "Purpose of Life",
+        "he": "תפקיד החיים"
+      },
+      "titleIsTransliteration": {
+        "en": false,
+        "he": false
+      },
+      "description": {},
+      "shouldDisplay": true,
+      "pools": ["torah_tab", "library", "sheets"],
+      "anchorRef": "Micah 6:8",
+      "anchorRefExpanded": ["Micah 6:8"]
+    }
+  ],
+  "manuscripts": [
+    {
+      "manuscript_slug": "leningrad-codex-(1008-ce)",
+      "page_id": "LC_Folio_315r",
+      "image_url": "https://manuscripts.sefaria.org/leningrad-color/BIB_LENCDX_F315A.jpg",
+      "thumbnail_url": "https://manuscripts.sefaria.org/leningrad-color/BIB_LENCDX_F315A_thumbnail.jpg",
+      "anchorRef": "Micah 5:14-7:10",
+      "anchorRefExpanded": ["Micah 6:8"],
+      "manuscript": {
+        "slug": "leningrad-codex-(1008-ce)",
+        "title": "Leningrad Codex (1008 CE)",
+        "he_title": "כתב יד לנינגרד (1008)",
+        "source": "https://dornsife.usc.edu/wsrp/biblical-manuscripts",
+        "description": "Bruce Zuckerman, West Semitic Research, in collaboration with the Ancient Biblical Manuscript Center; courtesy Russian National Library, Saltykov-Schedrin",
+        "he_description": ""
+      }
+    }
+  ],
+  "media": [],
+  "guides": []
+}
