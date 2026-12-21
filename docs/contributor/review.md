@@ -76,7 +76,7 @@ Review the initial and expanded corrections for:
 
 - [ ] The public client uses generated operations directly.
 - [ ] All 62 operations are reachable exactly once through the 12 generated tag namespaces.
-- [ ] Inline error schemas retain their transport declaration, have collision-checked generation-only components, and select precise status-specific validators.
+- [ ] Inline error schemas retain their transport declaration, have generation-only components checked for collisions by exact name and by normalized validator export name, and select precise status-specific validators.
 - [ ] Former flat endpoint exports are absent.
 - [ ] The client accepts a configurable base URL.
 - [ ] The client accepts an injectable `fetch`.

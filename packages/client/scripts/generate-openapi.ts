@@ -863,16 +863,27 @@ function collectResponseContracts(
       let validatorExport: string;
       if (typeof mediaValue.schema.$ref !== "string" && status >= 300) {
         const component = `${pascalCase(expected.operationId)}Response${status}`;
-        if (Object.hasOwn(schemas, component)) {
+        validatorExport = componentValidatorExport({
+          $ref: `#/components/schemas/${component}`,
+        });
+        const collision = Object.keys(schemas).find(
+          (existing) =>
+            componentValidatorExport({
+              $ref: `#/components/schemas/${existing}`,
+            }) === validatorExport,
+        );
+        if (collision === component) {
           throw new Error(
             `Generated response schema component collision: ${component}.`,
           );
         }
+        if (collision !== undefined) {
+          throw new Error(
+            `Generated response schema component collision: ${component} and ${collision} both export ${validatorExport}.`,
+          );
+        }
         // Keep the transport declaration inline; the plugin emits this exact copy.
         schemas[component] = structuredClone(mediaValue.schema);
-        validatorExport = componentValidatorExport({
-          $ref: `#/components/schemas/${component}`,
-        });
       } else {
         validatorExport =
           isRecord(mediaValue.schema) &&

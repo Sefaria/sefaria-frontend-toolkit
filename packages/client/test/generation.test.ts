@@ -98,6 +98,39 @@ function mutateGuardedTarget(document: JsonObject, target: string): void {
   (parent as Record<string, unknown>)[key] = "__unexpected__";
 }
 
+function loadGeneratedResponseContracts(
+  generated: ReadonlyMap<string, string>,
+): readonly {
+  readonly operationId: string;
+  readonly status: number;
+  readonly schema?: ZodType;
+}[] {
+  const load = (path: string, moduleRequire: (id: string) => unknown) => {
+    const moduleSource = generated.get(path);
+    if (moduleSource === undefined) {
+      throw new Error(`Missing generated module ${path}.`);
+    }
+    const compiled = ts.transpileModule(moduleSource, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText;
+    const moduleExports: Record<string, unknown> = {};
+    new Function("require", "exports", compiled)(moduleRequire, moduleExports);
+    return moduleExports;
+  };
+  const schemas = load("src/generated/zod.gen.ts", require);
+  const registry = load("src/generated/response-contracts.gen.ts", (id) =>
+    id === "./zod.gen.js" ? schemas : require(id),
+  );
+  return registry.responseContracts as readonly {
+    readonly operationId: string;
+    readonly status: number;
+    readonly schema?: ZodType;
+  }[];
+}
+
 async function snapshotRefreshOutputs(
   root: string,
 ): Promise<readonly (readonly [string, string])[]> {
@@ -192,31 +225,23 @@ describe("OpenAPI generation", () => {
       bytes,
       overlay,
     );
-    const zodSource = generated.get("src/generated/zod.gen.ts");
-    expect(zodSource).toBeDefined();
-    const compiled = ts.transpileModule(zodSource!, {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        target: ts.ScriptTarget.ES2022,
-      },
-    }).outputText;
-    const schemas: Record<string, ZodType> = {};
-    new Function("require", "exports", compiled)(require, schemas);
-    const missing = schemas.zGetWordsResponse404!;
-    const duplicate = schemas.zGetWordsResponse409!;
+    const contracts = loadGeneratedResponseContracts(generated);
+    const schemaFor = (status: number): ZodType => {
+      const matches = contracts.filter(
+        (entry) => entry.operationId === "get-words" && entry.status === status,
+      );
+      expect(matches).toHaveLength(1);
+      expect(matches[0]?.schema).toBeDefined();
+      return matches[0]!.schema!;
+    };
+    const missing = schemaFor(404);
+    const duplicate = schemaFor(409);
     expect(missing.safeParse({ missing: "headword" }).success).toBe(true);
     expect(duplicate.safeParse({ matches: 2 }).success).toBe(true);
     expect(missing.safeParse({ matches: 2 }).success).toBe(false);
     expect(duplicate.safeParse({ missing: "headword" }).success).toBe(false);
     expect(missing.safeParse({ missing: 2 }).success).toBe(false);
     expect(duplicate.safeParse({ matches: "2" }).success).toBe(false);
-    const contracts = generated.get("src/generated/response-contracts.gen.ts");
-    expect(contracts).toMatch(
-      /status: 404,[\s\S]*?schema: zGetWordsResponse404/,
-    );
-    expect(contracts).toMatch(
-      /status: 409,[\s\S]*?schema: zGetWordsResponse409/,
-    );
   }, 15_000);
 
   it("rejects a generated inline response component name collision", async () => {
@@ -229,7 +254,34 @@ describe("OpenAPI generation", () => {
     await expect(
       generateArtifacts({ ...source, sha256: sha256(bytes) }, bytes, overlay),
     ).rejects.toThrow(
-      "Generated response schema component collision: GetLexiconEntryResponse404.",
+      "Generated response schema component collision: GetLexiconEntryResponse404",
+    );
+  });
+
+  it("rejects a generated inline response component that collides only after validator export normalization", async () => {
+    const document = JSON.parse(
+      new TextDecoder().decode(upstream),
+    ) as JsonObject;
+    const schemas = (document.components as JsonObject).schemas as JsonObject;
+    schemas.getLexiconEntryResponse404 = { type: "integer" };
+    const responses = (
+      (document.paths as JsonObject)[
+        "/api/lexicon-entry/{lexicon}/{headword}"
+      ] as JsonObject
+    ).get as JsonObject;
+    (responses.responses as JsonObject)["409"] = {
+      description: "Lower-camel component alias regression",
+      content: {
+        "application/json": {
+          schema: { $ref: "#/components/schemas/getLexiconEntryResponse404" },
+        },
+      },
+    };
+    const bytes = JSON.stringify(document);
+    await expect(
+      generateArtifacts({ ...source, sha256: sha256(bytes) }, bytes, overlay),
+    ).rejects.toThrow(
+      "Generated response schema component collision: GetLexiconEntryResponse404 and getLexiconEntryResponse404 both export zGetLexiconEntryResponse404.",
     );
   });
 
