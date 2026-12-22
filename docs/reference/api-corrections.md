@@ -23,7 +23,7 @@ Install an exact npm version or use a version-pinned npm CDN module. The npm `al
 
 ## The pinned source
 
-The corrections apply to [`docs/openAPI.json`](https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/docs/openAPI.json) in `Sefaria/Sefaria-Project` at commit `b61a00d2ae715eeecb68d316d48be0c761f656e6`. The downloaded file must have the SHA-256 digest `07594269625c84135a559dbfa2b5cee4a0bf1c940dee54aa7ff77668015ce622`.
+The corrections apply to [`docs/openAPI.json`](https://github.com/Sefaria/Sefaria-Project/blob/600539531ebeb0ee6c990c3e8c8025a2de6edeb2/docs/openAPI.json) in `Sefaria/Sefaria-Project` at commit `600539531ebeb0ee6c990c3e8c8025a2de6edeb2`. The downloaded file must have the SHA-256 digest `62d5c56c5b93e8c0239b3a67ed6ebed25be9f5ca8105844d52436e3072984ee5`.
 
 Each correction has source checks. The checks inspect the parts of Sefaria's file that the correction uses. They require each part to be absent or unchanged since the correction was written. The checks don't prove that the correction is still needed. If a check fails, client generation stops.
 

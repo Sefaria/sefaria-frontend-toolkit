@@ -1340,6 +1340,24 @@ The review also asked whether a configured key could reach another site through 
 [impl20-nginx-modules]: https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/helm-chart/sefaria/conf/nginx.template.conf.tpl#L313-L322
 [impl20-modules]: https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/helm-chart/sefaria/values.yaml#L471-L479
 
+### December 22, 2026 refresh to `600539531ebeb0ee6c990c3e8c8025a2de6edeb2`
+
+**Implemented; agent-prepared, not yet human-reviewed.** This layer sits above the `b61a00d2ae715eeecb68d316d48be0c761f656e6` implementation in [#77](https://github.com/Sefaria/sefaria-frontend-toolkit/pull/77) at head `56555c98d653b7a02995a597c84076f6b5a3e086`. The [target OpenAPI bytes][r22-openapi] have SHA-256 `62d5c56c5b93e8c0239b3a67ed6ebed25be9f5ca8105844d52436e3072984ee5`. After parsing, the only difference from `b61a00d` is one added value in `SemanticSearchLinkedRef.text_source`, `omitted_search_time_budget`, and its description; the rest of the file diff is array reformatting. `pnpm openapi:refresh --commit 600539531ebeb0ee6c990c3e8c8025a2de6edeb2` passed every overlay guard with no overlay change.
+
+| Change | Classification | Source and tests | Local action |
+| --- | --- | --- | --- |
+| `text_source: "omitted_search_time_budget"` | Refresh only | The [handler][r22-knn] stops searching oversized linked refs 15 seconds into the request and returns `ref`, an empty `text`, this `text_source`, and `original_text_char_count`, all declared fields. The upstream test [`test_past_the_budget_no_vector_search_runs`][r22-knn-tests] asserts the value. | Regenerated. A client test shows the validator accepts the entry; the `b61a00d` validator rejected it. |
+
+No live request was made: the operation requires a key, and the budget branch needs a slow backend.
+
+**Observations without a contract change.** The same [commit][r22-commit] makes a vector-query timeout a 503 `{"error": "Semantic search is busy. Try again shortly."}` with `Retry-After: 5`, and replaces the 502 body text with a fixed message. Both bodies keep the declared `{ error }` shape; the published 503 description still mentions only the unconfigured case. Upstream [#3838][r22-unreleased] adds an optional stored `unreleased` flag to indexes, versions, categories, and links, hidden where `SHOW_UNRELEASED_CONTENT` is false. The OpenAPI file does not mention it, and whether released records emit `unreleased: false` was not checked.
+
+[r22-openapi]: https://github.com/Sefaria/Sefaria-Project/blob/600539531ebeb0ee6c990c3e8c8025a2de6edeb2/docs/openAPI.json
+[r22-commit]: https://github.com/Sefaria/Sefaria-Project/commit/600539531ebeb0ee6c990c3e8c8025a2de6edeb2
+[r22-knn]: https://github.com/Sefaria/Sefaria-Project/blob/600539531ebeb0ee6c990c3e8c8025a2de6edeb2/api/views.py#L330-L354
+[r22-knn-tests]: https://github.com/Sefaria/Sefaria-Project/blob/600539531ebeb0ee6c990c3e8c8025a2de6edeb2/reader/tests/test_knn_search_upstream_failures.py#L67-L85
+[r22-unreleased]: https://github.com/Sefaria/Sefaria-Project/commit/bffa3b769eff55ce55b599143cced54f704c4342
+
 ## Full pinned OpenAPI expansion
 
 **Observed September 20, 2026 from the pinned OpenAPI and local export:** the corrected document contains 60 operations across the `Text`, `Index`, `Related`, `Calendars`, `Lexicon`, `Topic`, `Term`, `Sheets`, `Collections`, `Misc`, and `Ref` tags. Generation retains the complete document and exposes those operations through the corresponding 11 root namespaces. No live Sefaria requests were made during this expansion.
