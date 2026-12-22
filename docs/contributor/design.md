@@ -24,7 +24,7 @@ The connections panel, standalone contextual reader, DOM-free Reader session, st
 
 ## Source authority
 
-The repository specifications define intended behavior. The [pinned Sefaria OpenAPI document](https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/docs/openAPI.json), original endpoint implementation, upstream tests, and deployed fixtures provide evidence.
+The repository specifications define intended behavior. The [pinned Sefaria OpenAPI document](https://github.com/Sefaria/Sefaria-Project/blob/600539531ebeb0ee6c990c3e8c8025a2de6edeb2/docs/openAPI.json), original endpoint implementation, upstream tests, and deployed fixtures provide evidence.
 
 The pinned OpenAPI input plus guarded overlay is the machine-readable authority for transport payloads. Generated declarations are the field-level reference for those payloads.
 
@@ -98,7 +98,7 @@ Solid arrows show runtime dependencies. Dotted arrows show build-time or type-on
 
 ## OpenAPI supply chain
 
-`@sefaria/api-client` owns one committed upstream OpenAPI input from Sefaria commit `b61a00d2ae715eeecb68d316d48be0c761f656e6`. A committed checksum makes accidental input changes visible.
+`@sefaria/api-client` owns one committed upstream OpenAPI input from Sefaria commit `600539531ebeb0ee6c990c3e8c8025a2de6edeb2`. A committed checksum makes accidental input changes visible.
 
 An explicit refresh operation can access the network. Ordinary generation reads only committed files.
 

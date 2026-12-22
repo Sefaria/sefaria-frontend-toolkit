@@ -654,9 +654,9 @@ describe("OpenAPI generation", () => {
   it("uses the exact pinned upstream checksum", () => {
     expect(sha256(upstream)).toBe(source.sha256);
     expect(source).toMatchObject({
-      commit: "b61a00d2ae715eeecb68d316d48be0c761f656e6",
+      commit: "600539531ebeb0ee6c990c3e8c8025a2de6edeb2",
       sha256:
-        "07594269625c84135a559dbfa2b5cee4a0bf1c940dee54aa7ff77668015ce622",
+        "62d5c56c5b93e8c0239b3a67ed6ebed25be9f5ca8105844d52436e3072984ee5",
     });
   });
 
