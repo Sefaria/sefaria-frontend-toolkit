@@ -297,6 +297,13 @@ describe("public generated response validators", () => {
         ref: "Genesis",
       }),
     ).toBe(true);
+    // links_api at Sefaria ea37660 sets both fields on every 400 branch.
+    const spanningSectionError =
+      "with_text=1 supports refs within one section, such as a chapter or one side of a daf. Request a smaller ref, or set with_text to 0.  Alternatively, the whole database is available as a downloadable export.";
+    expect(
+      validateGetLinks400({ error: spanningSectionError, ref: "Micah 6-7" }),
+    ).toBe(true);
+    expect(validateGetLinks400({ error: spanningSectionError })).toBe(false);
     expect(
       validatePostFindRefs202(
         await readFixture("find-refs-enqueued-2026-09-06.json"),
