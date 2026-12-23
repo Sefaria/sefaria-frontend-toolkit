@@ -1358,6 +1358,25 @@ No live request was made: the operation requires a key, and the budget branch ne
 [r22-knn-tests]: https://github.com/Sefaria/Sefaria-Project/blob/600539531ebeb0ee6c990c3e8c8025a2de6edeb2/reader/tests/test_knn_search_upstream_failures.py#L67-L85
 [r22-unreleased]: https://github.com/Sefaria/Sefaria-Project/commit/bffa3b769eff55ce55b599143cced54f704c4342
 
+### December 23, 2026 refresh to `ea376605e7d9bf636dd76bd0e6a0a952101f2b0c`
+
+**Implemented; agent-prepared, not yet human-reviewed.** This layer sits above the `600539531ebeb0ee6c990c3e8c8025a2de6edeb2` refresh at commit `26321a5e2588d63f199956c0305aaaf0b1c3cf49`. The [target OpenAPI bytes][r23-openapi] have SHA-256 `ac88b0b55f64cbbdb50376246cba4e980092a26232bb99f326d06c741bcbc955`. After parsing, the only differences from `6005395` are on `GET /api/links/{tref}`: the `with_text` description and a new published 400. They come from upstream [#4299][r23-4299] and [#4300][r23-4300]. `pnpm openapi:refresh --commit ea376605e7d9bf636dd76bd0e6a0a952101f2b0c` first failed only the `links-contract` guard on `responses['400']`, which expected it to be absent.
+
+| Change | Classification | Source and tests | Local action |
+| --- | --- | --- | --- |
+| `with_text` defaults to `0` | Refresh only | The [handler][r23-links] reads `request.GET.get("with_text", 0)`. The new upstream test [`test_text_is_returned_only_on_request`][r23-links-tests] asserts `with_text=0` for an empty query. | Regenerated the parameter description. Every toolkit `getLinks` call already sends `with_text` explicitly, so requests don't change. |
+| Links 400 for text requests wider than one section | Correction change | With `with_text=1`, the [handler][r23-links] returns 400 `{"error", "ref"}` unless the ref is at section or segment level and doesn't span sections; before, only book-level refs got that 400. The new upstream tests [refuse wide refs][r23-links-tests] such as `Genesis 1-2` and `Rashi on Genesis 43`, check that `ref` is the normalized ref, and allow one section such as `Genesis 1` and `Berakhot 2a`. | The published 400 has the same fields but requires neither. Kept `CoreLinksErrorResponse`, which requires both, since every 400 branch sets both. Moved the guard from absence to the published 400's digest, added `links-error-remove` so the published object doesn't merge into the `$ref`, and updated the description. A generation test shows the exact corrected 400; a validation test rejects a 400 without `ref`. |
+
+**Live check, December 23, 2026, 07:10 UTC; three requests to `www.sefaria.org`.** `GET /api/links/Micah 6:8` returned 200 with 200 links, every one with `text`, so the new default was not deployed. `GET /api/links/Micah 6?with_text=1` and `GET /api/links/Micah 6-7?with_text=1` each returned a gateway 504 with no JSON. The new 400 was not observed at runtime; the contract rests on pinned source and upstream tests. No more requests were made.
+
+**Observations without a contract change.** Once deployed, the Connections Panel and Reader, which send `with_text=1` unless `withText` is false, will get the documented 400 for a multi-section `sref` such as `Micah 6-7`, not only for a whole book. They already render a links 400 as a documented error. The same upstream range also changes linker reference resolution in `sefaria/model/linker`; `/api/find-refs` is unchanged in the OpenAPI file, and those resolver changes were not reviewed for response shape.
+
+[r23-openapi]: https://github.com/Sefaria/Sefaria-Project/blob/ea376605e7d9bf636dd76bd0e6a0a952101f2b0c/docs/openAPI.json
+[r23-4299]: https://github.com/Sefaria/Sefaria-Project/commit/7c218f7113ba336947e6c16a65746913097a9742
+[r23-4300]: https://github.com/Sefaria/Sefaria-Project/commit/ea376605e7d9bf636dd76bd0e6a0a952101f2b0c
+[r23-links]: https://github.com/Sefaria/Sefaria-Project/blob/ea376605e7d9bf636dd76bd0e6a0a952101f2b0c/reader/views.py#L2928-L2942
+[r23-links-tests]: https://github.com/Sefaria/Sefaria-Project/blob/ea376605e7d9bf636dd76bd0e6a0a952101f2b0c/reader/tests/links_api_test.py#L17-L61
+
 ## Full pinned OpenAPI expansion
 
 **Observed September 20, 2026 from the pinned OpenAPI and local export:** the corrected document contains 60 operations across the `Text`, `Index`, `Related`, `Calendars`, `Lexicon`, `Topic`, `Term`, `Sheets`, `Collections`, `Misc`, and `Ref` tags. Generation retains the complete document and exposes those operations through the corresponding 11 root namespaces. No live Sefaria requests were made during this expansion.

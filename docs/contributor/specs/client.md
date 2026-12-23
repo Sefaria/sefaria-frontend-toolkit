@@ -23,7 +23,7 @@ The package does not own component view models, normalized domain models, render
 
 ## Source authority
 
-The upstream input is [`docs/openAPI.json` at Sefaria commit `600539531ebeb0ee6c990c3e8c8025a2de6edeb2`](https://github.com/Sefaria/Sefaria-Project/blob/600539531ebeb0ee6c990c3e8c8025a2de6edeb2/docs/openAPI.json).
+The upstream input is [`docs/openAPI.json` at Sefaria commit `ea376605e7d9bf636dd76bd0e6a0a952101f2b0c`](https://github.com/Sefaria/Sefaria-Project/blob/ea376605e7d9bf636dd76bd0e6a0a952101f2b0c/docs/openAPI.json).
 
 The pinned input plus reviewed overlay is authoritative for transport payloads. Generated declarations are the field-level public reference.
 
