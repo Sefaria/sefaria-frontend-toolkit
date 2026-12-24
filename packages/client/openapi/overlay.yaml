@@ -284,7 +284,7 @@ x-sefaria-guards:
     title: Shape endpoint
     description: For `GET /api/shape/{title}`, the published description gives a single-object schema with mixed property casing. It documents `depth` without deprecating it. Source review shows the handler does not use `depth`, so the correction removes it. The dependent-texts flag becomes the string values `"0"` and `"1"`. The response becomes a list-based union with an error variant. The examples become arrays.
   - id: links-contract
-    evidence: https://github.com/Sefaria/Sefaria-Project/blob/898feda78d1bd6b24f66305081a54c8cf36406be/reader/views.py#L2386-L2433
+    evidence: https://github.com/Sefaria/Sefaria-Project/blob/ea376605e7d9bf636dd76bd0e6a0a952101f2b0c/reader/views.py#L2891-L2942
     preconditions:
       - target: $.components.schemas.CoreBilingualText
         expected:
@@ -315,9 +315,9 @@ x-sefaria-guards:
           sha256: cf4a94c306c4de8bbe62acb7c3abb511ec4a0902309132548df13257a8f63c57
       - target: $.paths['/api/links/{tref}'].get.responses['400']
         expected:
-          absent: true
+          sha256: 79d4d6c84f6621c10ca58253069f695c1dfc92d83ae560b2d0ae1c993e957789
     title: Links response
-    description: The published description for `GET /api/links/{tref}` omits fields from the array items in the 200 response. It also omits the repeatable category filter. The correction adds a link schema, uses the corrected sheet-link schema, and allows repeated category filters. It also documents an HTTP 400 error for whole-book references that request text.
+    description: The published description for `GET /api/links/{tref}` omits fields from the array items in the 200 response. It also omits the repeatable category filter. The correction adds a link schema, uses the corrected sheet-link schema, and allows repeated category filters. It also documents an HTTP 400 error with required `error` and `ref`. Sefaria returns it for text requests above section level or spanning more than one section. Sefaria's published 400 leaves both fields optional.
   - id: sheet-link-contract
     evidence: https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/sefaria/sheets.py#L1249-L1280
     preconditions:
@@ -1552,7 +1552,7 @@ actions:
   - x-action-id: links-schemas
     x-correction-id: links-contract
     target: "$.components.schemas"
-    description: Add source-backed link, sheet-link, version, and whole-book error schemas.
+    description: Add source-backed link, sheet-link, version, and text-request error schemas.
     update:
       CoreBilingualText:
         type: object
@@ -1696,13 +1696,18 @@ actions:
     update:
       schema:
         $ref: "#/components/schemas/CoreLinkResponse"
+  - x-action-id: links-error-remove
+    x-correction-id: links-contract
+    target: "$.paths['/api/links/{tref}'].get.responses['400']"
+    description: Remove the published error whose fields are all optional before replacing it.
+    remove: true
   - x-action-id: links-error
     x-correction-id: links-contract
     target: "$.paths['/api/links/{tref}'].get.responses"
-    description: Document the whole-book request error.
+    description: Document the error for text requests wider than one section.
     update:
       "400":
-        description: Whole-book references cannot include text.
+        description: "`with_text` is `1` and `tref` is above section level or spans more than one section."
         content:
           application/json:
             schema:

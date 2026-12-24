@@ -338,7 +338,7 @@ pnpm --filter @sefaria-example/mcp-app demo
 The refresh operation requires a complete Sefaria commit SHA. It can access the network.
 
 ```powershell
-pnpm openapi:refresh --commit b61a00d2ae715eeecb68d316d48be0c761f656e6
+pnpm openapi:refresh --commit ea376605e7d9bf636dd76bd0e6a0a952101f2b0c
 ```
 
 The operation downloads only the OpenAPI document from that commit. It validates the formal overlay guards before updating the committed pin, upstream input, SHA-256, and generated TypeScript.

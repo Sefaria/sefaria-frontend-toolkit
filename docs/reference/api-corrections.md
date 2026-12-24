@@ -23,11 +23,11 @@ Install an exact npm version or use a version-pinned npm CDN module. The npm `al
 
 ## The pinned source
 
-The corrections apply to [`docs/openAPI.json`](https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/docs/openAPI.json) in `Sefaria/Sefaria-Project` at commit `b61a00d2ae715eeecb68d316d48be0c761f656e6`. The downloaded file must have the SHA-256 digest `07594269625c84135a559dbfa2b5cee4a0bf1c940dee54aa7ff77668015ce622`.
+The corrections apply to [`docs/openAPI.json`](https://github.com/Sefaria/Sefaria-Project/blob/ea376605e7d9bf636dd76bd0e6a0a952101f2b0c/docs/openAPI.json) in `Sefaria/Sefaria-Project` at commit `ea376605e7d9bf636dd76bd0e6a0a952101f2b0c`. The downloaded file must have the SHA-256 digest `ac88b0b55f64cbbdb50376246cba4e980092a26232bb99f326d06c741bcbc955`.
 
 Each correction has source checks. The checks inspect the parts of Sefaria's file that the correction uses. They require each part to be absent or unchanged since the correction was written. The checks don't prove that the correction is still needed. If a check fails, client generation stops.
 
-There are 16 corrections, with 94 changes in total. They affect 20 of the client's 62 endpoints.
+There are 16 corrections, with 95 changes in total. They affect 20 of the client's 62 endpoints.
 
 ## Corrections by endpoint
 
@@ -1728,11 +1728,11 @@ Source checks:
 
 Correction ID: `links-contract`
 
-The published description for `GET /api/links/{tref}` omits fields from the array items in the 200 response. It also omits the repeatable category filter. The correction adds a link schema, uses the corrected sheet-link schema, and allows repeated category filters. It also documents an HTTP 400 error for whole-book references that request text.
+The published description for `GET /api/links/{tref}` omits fields from the array items in the 200 response. It also omits the repeatable category filter. The correction adds a link schema, uses the corrected sheet-link schema, and allows repeated category filters. It also documents an HTTP 400 error with required `error` and `ref`. Sefaria returns it for text requests above section level or spanning more than one section. Sefaria's published 400 leaves both fields optional.
 
 Endpoints: `GET /api/links/{tref}`, `GET /api/related/{tref}`.
 
-Evidence: [Sefaria source](https://github.com/Sefaria/Sefaria-Project/blob/898feda78d1bd6b24f66305081a54c8cf36406be/reader/views.py#L2386-L2433).
+Evidence: [Sefaria source](https://github.com/Sefaria/Sefaria-Project/blob/ea376605e7d9bf636dd76bd0e6a0a952101f2b0c/reader/views.py#L2891-L2942).
 
 Source checks:
 
@@ -1745,15 +1745,16 @@ Source checks:
 - `$.components.schemas.CoreLinksErrorResponse` is absent.
 - `$.paths['/api/links/{tref}'].get.parameters[2]` is unchanged (SHA-256 starting `202a934c4f87`).
 - `$.paths['/api/links/{tref}'].get.responses['200'].content['application/json'].schema` is unchanged (SHA-256 starting `cf4a94c306c4`).
-- `$.paths['/api/links/{tref}'].get.responses['400']` is absent.
+- `$.paths['/api/links/{tref}'].get.responses['400']` is unchanged (SHA-256 starting `79d4d6c84f66`).
 
 | Change | Action | Target | Description |
 | --- | --- | --- | --- |
-| `links-schemas` | Update | `$.components.schemas` | Add source-backed link, sheet-link, version, and whole-book error schemas. |
+| `links-schemas` | Update | `$.components.schemas` | Add source-backed link, sheet-link, version, and text-request error schemas. |
 | `links-category-parameter` | Update | `$.paths['/api/links/{tref}'].get.parameters[2]` | Model the repeatable category filter read through request.GET.getlist. |
 | `links-response-remove` | Remove | `$.paths['/api/links/{tref}'].get.responses['200'].content['application/json'].schema` | Remove the incomplete array item schema before replacing it. |
 | `links-response` | Update | `$.paths['/api/links/{tref}'].get.responses['200'].content['application/json']` | Use the link and optional sheet-link response union. |
-| `links-error` | Update | `$.paths['/api/links/{tref}'].get.responses` | Document the whole-book request error. |
+| `links-error-remove` | Remove | `$.paths['/api/links/{tref}'].get.responses['400']` | Remove the published error whose fields are all optional before replacing it. |
+| `links-error` | Update | `$.paths['/api/links/{tref}'].get.responses` | Document the error for text requests wider than one section. |
 
 <details>
 <summary>Values this correction sets</summary>
@@ -1974,7 +1975,7 @@ Source checks:
 ```json
 {
   "400": {
-    "description": "Whole-book references cannot include text.",
+    "description": "`with_text` is `1` and `tref` is above section level or spans more than one section.",
     "content": {
       "application/json": {
         "schema": {

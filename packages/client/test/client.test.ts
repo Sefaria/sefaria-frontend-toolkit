@@ -1223,6 +1223,32 @@ describe("API keys, semantic search, and related corrections", () => {
     expect(await requests[1]?.json()).toEqual(knnBody);
   });
 
+  it("accepts a linked ref omitted by the search time budget", async () => {
+    // Shape from KnnSearch._serialize_linked_ref at Sefaria 6005395 once the
+    // linked-ref search budget has passed.
+    const payload = {
+      results: knnBasicFixture.results,
+      linked_refs: [
+        {
+          ref: "Shabbat 127a",
+          text: "",
+          text_source: "omitted_search_time_budget",
+          original_text_char_count: 4210,
+        },
+      ],
+    };
+    const client = createSefariaClient({
+      apiKey,
+      cache: false,
+      fetch: async () => jsonResponse(payload),
+    });
+
+    const search = await ai.postKnnSearch({ client, body: knnBody });
+
+    expect(search.error).toBeUndefined();
+    expect(search.data).toEqual(payload);
+  });
+
   it.each([
     ["a Headers object", new Headers({ "x-api-key": otherApiKey })],
     ["a plain object", { "x-api-key": otherApiKey }],

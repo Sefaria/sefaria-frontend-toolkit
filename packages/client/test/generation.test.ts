@@ -654,9 +654,9 @@ describe("OpenAPI generation", () => {
   it("uses the exact pinned upstream checksum", () => {
     expect(sha256(upstream)).toBe(source.sha256);
     expect(source).toMatchObject({
-      commit: "b61a00d2ae715eeecb68d316d48be0c761f656e6",
+      commit: "ea376605e7d9bf636dd76bd0e6a0a952101f2b0c",
       sha256:
-        "07594269625c84135a559dbfa2b5cee4a0bf1c940dee54aa7ff77668015ce622",
+        "ac88b0b55f64cbbdb50376246cba4e980092a26232bb99f326d06c741bcbc955",
     });
   });
 
@@ -1204,6 +1204,15 @@ describe("reviewed Core corrections", () => {
       schema: { type: "array", items: { type: "string" } },
       style: "form",
       explode: true,
+    });
+    expect(((links.get as JsonObject).responses as JsonObject)["400"]).toEqual({
+      description:
+        "`with_text` is `1` and `tref` is above section level or spans more than one section.",
+      content: {
+        "application/json": {
+          schema: { $ref: "#/components/schemas/CoreLinksErrorResponse" },
+        },
+      },
     });
   });
 });
