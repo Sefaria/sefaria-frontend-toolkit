@@ -1379,6 +1379,24 @@ No live request was made: the operation requires a key, and the budget branch ne
 [r23-links]: https://github.com/Sefaria/Sefaria-Project/blob/ea376605e7d9bf636dd76bd0e6a0a952101f2b0c/reader/views.py#L2928-L2942
 [r23-links-tests]: https://github.com/Sefaria/Sefaria-Project/blob/ea376605e7d9bf636dd76bd0e6a0a952101f2b0c/reader/tests/links_api_test.py#L17-L61
 
+### Open investigation for drift issue #63 at `ea376605e7d9bf636dd76bd0e6a0a952101f2b0c`
+
+**Investigation only. Agent-prepared, not yet human-reviewed.** This section lists what remains unqualified for [drift issue #63](https://github.com/Sefaria/sefaria-frontend-toolkit/issues/63) after the implementation layers above. It changes no pin, overlay, generated file, or test. Later upstream drift for the same issue adds a dated entry here instead of a new investigation.
+
+**Baseline, December 24, 2026.** `pnpm openapi:drift` reported upstream `master` still at `ea376605e7d9bf636dd76bd0e6a0a952101f2b0c`. The default branch pins `26503349c8c5d54567fb53c52619ebcca225c484` at `6447e83d9c2d883f9d7ea2276c20d5a769453ad6`. The `b61a00d` implementation layer is at `56555c98d653b7a02995a597c84076f6b5a3e086`. The `6005395` and `ea37660` refresh layer is at `3c0e4e97d7101f508a3e464dafee331e198eb63e`.
+
+| Open question | Where recorded | Missing evidence | What would settle it |
+| --- | --- | --- | --- |
+| Links 400 for text requests wider than one section | December 23 refresh, both live checks | `ea37660` was not deployed on December 23 or December 24. The two wider-ref requests on December 23 returned gateway 504s. | After a request without `with_text` returns links without `text`, one `with_text=1` request on `Micah 6-7` returns 400 with `error` and `ref`. |
+| Strict reference parsing on v3, links, and related | December 20 implementation, "Still open" | The December 17 deployed v3 results contradict the documented 404. The parser paths were not qualified. | Source review of each parser path at a pinned SHA, plus bounded public probes that do not infer which commit is deployed. |
+| Related `guides` field and the signed-in `private=1` branch | December 20 implementation, "Still open" | Neither is modeled. The private branch needs a signed-in request, which must not be probed. | Source review of the handler and upstream tests. |
+| Semantic-search 403, 429, 502, and 503 bodies | December 20 implementation, "Still open" | None was observed. The operation needs a key, and backend failures must not be forced. | Upstream tests or reviewed fixtures for each status. |
+| Shared `ApiKeyError` code list | December 20 implementation, "Still open" | The shared 403 list still admits two codes that the gateway returns only with 401. | A source-reviewed decision on narrowing the shared list, applied through a guarded overlay correction. |
+| Lexicon schemas that don't require emitted fields | December 20 implementation, "Still open" | `{}` satisfies the 200, 404, and 409 schemas, although the source always sets `entry`, `content_attr_names`, or `error`. | A guarded correction backed by the pinned builder and upstream tests. |
+| Linker resolver changes in the `ea37660` range | December 23 refresh, observations | `/api/find-refs` is unchanged in the OpenAPI file, but the `sefaria/model/linker` changes were not reviewed for response shape. | Source review of those changes against the current `/api/find-refs` schema. |
+
+Union validation errors that name only the root `invalid_union` predate this drift. [Issue #81](https://github.com/Sefaria/sefaria-frontend-toolkit/issues/81) tracks them. Human source acceptance remains open for every implementation layer.
+
 ## Full pinned OpenAPI expansion
 
 **Observed September 20, 2026 from the pinned OpenAPI and local export:** the corrected document contains 60 operations across the `Text`, `Index`, `Related`, `Calendars`, `Lexicon`, `Topic`, `Term`, `Sheets`, `Collections`, `Misc`, and `Ref` tags. Generation retains the complete document and exposes those operations through the corresponding 11 root namespaces. No live Sefaria requests were made during this expansion.
