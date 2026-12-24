@@ -1369,6 +1369,8 @@ No live request was made: the operation requires a key, and the budget branch ne
 
 **Live check, December 23, 2026, 07:10 UTC; three requests to `www.sefaria.org`.** `GET /api/links/Micah 6:8` returned 200 with 200 links, every one with `text`, so the new default was not deployed. `GET /api/links/Micah 6?with_text=1` and `GET /api/links/Micah 6-7?with_text=1` each returned a gateway 504 with no JSON. The new 400 was not observed at runtime; the contract rests on pinned source and upstream tests. No more requests were made.
 
+**Deployment recheck, December 24, 2026, 07:05 UTC; one request to `www.sefaria.org`.** The question was whether `ea37660` had deployed. `GET /api/links/Micah 6:8` with no `with_text` again returned 200 with 200 links, every one with `text`, so it had not. The wider-ref `with_text=1` requests were not repeated, and the new 400 is still unobserved at runtime.
+
 **Observations without a contract change.** Once deployed, the Connections Panel and Reader, which send `with_text=1` unless `withText` is false, will get the documented 400 for a multi-section `sref` such as `Micah 6-7`, not only for a whole book. They already render a links 400 as a documented error. The same upstream range also changes linker reference resolution in `sefaria/model/linker`; `/api/find-refs` is unchanged in the OpenAPI file, and those resolver changes were not reviewed for response shape.
 
 [r23-openapi]: https://github.com/Sefaria/Sefaria-Project/blob/ea376605e7d9bf636dd76bd0e6a0a952101f2b0c/docs/openAPI.json
