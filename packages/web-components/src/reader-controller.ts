@@ -6,7 +6,11 @@ import {
 } from "@sefaria/api-client";
 
 import type { SefariaDataLoader } from "./data-source.js";
-import { validateSuppliedComponentData } from "./component-controller.js";
+import {
+  unrenderedResponseError,
+  validateSuppliedComponentData,
+} from "./component-controller.js";
+import { SefariaResponseError } from "./data-source.js";
 import { createConnectionsQuery } from "./connections-request.js";
 import {
   CONNECTIONS_PAGE_SIZE,
@@ -95,8 +99,9 @@ export class ReaderControllerError extends Error {
     code: ReaderControllerErrorCode,
     message: string,
     status?: 400 | 404,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = "ReaderControllerError";
     this.code = code;
     if (status !== undefined) this.status = status;
@@ -360,6 +365,17 @@ export function createSefariaReaderRecordLoader(
           400,
         );
       }
+      if (result.error !== undefined) {
+        throw unrenderedResponseError(
+          {
+            method: "GET",
+            path: "/api/links/{tref}",
+            status: result.response.status,
+          },
+          result.error,
+          result.response,
+        );
+      }
       throw new Error("The links request returned no documented response.");
     },
   };
@@ -469,7 +485,12 @@ export async function loadReaderControllerProgressively(
   } catch (error) {
     throwIfAborted(signal);
     if (error instanceof ReaderControllerError) throw error;
-    throw new ReaderControllerError("source-transport", errorMessage(error));
+    throw new ReaderControllerError(
+      classifySourceError(error),
+      errorMessage(error),
+      undefined,
+      { cause: error },
+    );
   }
   throwIfAborted(signal);
   const controller = new ReaderControllerImpl(
@@ -780,7 +801,7 @@ class ReaderControllerImpl implements ReaderController {
     } catch (error) {
       if (!this.isActive(active)) return;
       this.cancelSessionOperation();
-      this.failTask(classifySourceError(error), errorMessage(error));
+      this.failTask(classifySourceError(error), errorMessage(error), error);
     } finally {
       this.finishPhysicalOperation(active);
     }
@@ -1392,6 +1413,7 @@ function withTref(request: SourceCardRequest, tref: string): SourceCardRequest {
 
 function classifySourceError(error: unknown): ReaderControllerErrorCode {
   if (error instanceof ReaderControllerError) return error.code;
+  if (error instanceof SefariaResponseError) return "source-http";
   return "source-transport";
 }
 

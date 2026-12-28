@@ -1718,6 +1718,7 @@
             "SefariaElementStatus",
             "SefariaLinksLoadRequest",
             "SefariaReader",
+            "SefariaResponseError",
             "SefariaSourceCard",
             "SefariaTextLoadRequest",
             "SefariaTextSegment",
@@ -1742,6 +1743,7 @@
             "SefariaDataLoaderResponse",
             "SefariaDataSource",
             "SefariaLinksLoadRequest",
+            "SefariaResponseError",
             "SefariaTextLoadRequest",
             "configureSefariaDataSource"
           ]

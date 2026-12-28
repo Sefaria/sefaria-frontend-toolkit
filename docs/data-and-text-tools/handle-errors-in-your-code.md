@@ -30,8 +30,8 @@ After you press Run, you see four lines. The first reports a Sefaria 404 error. 
 
 The demo passes stand-in `fetch` functions to `createSefariaClient({ fetch })`. Each case then happens on demand, without the network. In real code, use `createSefariaClient()`.
 
-- **Documented error, returned.** Sefaria may answer with a status that its API description documents as an error (for the texts API, 400 and 404). Then you get `{ data: undefined, error, response }`.
-  - `error` is the documented body, already checked against the description. For the texts API it is `{ error: string }`.
+- **Documented error, returned.** Sefaria may answer with a status that its API description documents as an error. For the texts API, those are 400, 404, and 403. Every operation documents 403 for an API key that isn't accepted, such as a key limited to another website. Then you get `{ data: undefined, error, response }`.
+  - `error` is the documented body, already checked against the description. For the texts API it is `{ error: string }` for 400 and 404, and `{ error, code, help }` for 403.
   - `response.status` has the status code.
   - If you pass `throwOnError: true`, the call throws that checked body instead.
 - **Contract error, thrown.** `SefariaContractError` means the response doesn't match the API description. Causes include:

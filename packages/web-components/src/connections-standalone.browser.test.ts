@@ -8,6 +8,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import linksFixture from "../../client/test/fixtures/links-targum-2026-08-30.json";
 import { SefariaConnectionsPanel } from "./connections-panel-element.js";
+import { SefariaResponseError } from "./data-source.js";
 
 function linksPayload(): CoreLinkResponse {
   const parsed = zCoreLinkResponse.parse(linksFixture);
@@ -151,4 +152,43 @@ test("network failures do not retry after reconnect", async () => {
   document.body.append(connections);
   await settle();
   expect(linksFetch).toHaveBeenCalledTimes(1);
+});
+
+test("client and loader 403 responses publish the original failure", async () => {
+  const originNotAllowed = {
+    error: "This key only accepts requests from its registered domain.",
+    code: "origin_not_allowed",
+    help: "https://developers.sefaria.org/docs/how-to-get-and-use-a-sefaria-api-key#origin_not_allowed",
+  };
+  for (const source of [
+    {
+      kind: "client" as const,
+      client: createSefariaClient({
+        cache: false,
+        fetch: async () => jsonResponse(originNotAllowed, 403),
+      }),
+    },
+    {
+      kind: "custom" as const,
+      loader: {
+        getLinks: async () => ({ payload: originNotAllowed, status: 403 }),
+      },
+    },
+  ]) {
+    const errors = vi.fn();
+    const connections = new SefariaConnectionsPanel();
+    connections.addEventListener("sefaria-connections-panel-error", errors);
+    connections.sref = "Micah 6:8";
+    connections.source = source;
+    document.body.append(connections);
+
+    await vi.waitFor(() => {
+      expect(errors).toHaveBeenCalledTimes(1);
+    });
+    const error: unknown = errors.mock.calls[0]?.[0].detail.error;
+    expect(error).toBeInstanceOf(SefariaResponseError);
+    expect(error).toMatchObject({ status: 403, body: originNotAllowed });
+    expect(connections.status).toBe("error");
+    connections.remove();
+  }
 });

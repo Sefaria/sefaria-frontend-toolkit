@@ -10,6 +10,7 @@ import {
   createConnectionsViewModel,
   loadConnectionsViewModel,
 } from "./connections-panel.js";
+import { SefariaResponseError } from "./data-source.js";
 
 const seed = zCoreLinkResponse.parse(targum) as CoreLinkResponse;
 if (!Array.isArray(seed) || !seed[0] || "isSheet" in seed[0])
@@ -156,4 +157,25 @@ test("rejects invalid request before IO and preserves network failures", async (
   expect(() => createConnectionsViewModel([], request, { page: -1 })).toThrow(
     RangeError,
   );
+});
+
+test("a links 403 rejects with its status, code, help link, and response", async () => {
+  const originNotAllowed = {
+    error: "This key only accepts requests from its registered domain.",
+    code: "origin_not_allowed",
+    help: "https://developers.sefaria.org/docs/how-to-get-and-use-a-sefaria-api-key#origin_not_allowed",
+  };
+  const client = createSefariaClient({
+    cache: false,
+    fetch: async () => Response.json(originNotAllowed, { status: 403 }),
+  });
+  const failure = await loadConnectionsViewModel(request, client).catch(
+    (error: unknown) => error,
+  );
+  expect(failure).toBeInstanceOf(SefariaResponseError);
+  expect(failure).toMatchObject({
+    status: 403,
+    body: originNotAllowed,
+    response: { status: 403 },
+  });
 });

@@ -5,6 +5,8 @@ import {
   type SefariaClient,
 } from "@sefaria/api-client";
 
+import { SefariaResponseError } from "./data-source.js";
+
 /** Private mechanical attempt state reused by typed owner controllers. */
 export type ComponentControllerAttempt<TRequest, TLoading> =
   | { readonly state: "idle" }
@@ -351,6 +353,22 @@ export function validateSuppliedComponentData<T>(
     throw new SuppliedComponentDataError(selector, result.issues);
   }
   return payload as T;
+}
+
+/**
+ * Validates a documented error payload the component does not render and
+ * returns the failure that preserves its status, body, and response.
+ */
+export function unrenderedResponseError(
+  selector: ResponseSelector,
+  payload: unknown,
+  response?: Response,
+): SefariaResponseError {
+  return new SefariaResponseError(
+    selector.status,
+    validateSuppliedComponentData(selector, payload),
+    response,
+  );
 }
 
 /** Creates the controller-owned abort reason used for cancellation. */

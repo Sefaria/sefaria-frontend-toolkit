@@ -805,6 +805,13 @@
     "anchor": "sefaria-web-components"
   },
   {
+    "name": "SefariaResponseError",
+    "href": "/reference/package-imports-and-exports.md#sefaria-web-components",
+    "source": "packages",
+    "page": "/reference/package-imports-and-exports.md",
+    "anchor": "sefaria-web-components"
+  },
+  {
     "name": "SefariaSourceCard",
     "href": "/reference/package-imports-and-exports.md#sefaria-web-components",
     "source": "packages",
