@@ -180,6 +180,7 @@ const apiNamespaceByTag = {
   Collections: "collections",
   Misc: "misc",
   Ref: "ref",
+  AI: "ai",
 } as const;
 
 /** OpenAPI tags that define the generated SDK namespaces. */
@@ -657,6 +658,7 @@ export function collectNamespaceOperations(
     collections: [],
     misc: [],
     ref: [],
+    ai: [],
   };
   for (const operation of operations) {
     namespaces[operation.namespace].push(operation);
@@ -678,9 +680,9 @@ export function extractApiDocument(document: JsonObject): JsonObject {
     }
   }
   const operations = collectApiOperations(api);
-  if (operations.length !== 61) {
+  if (operations.length !== 62) {
     throw new Error(
-      `Expected 61 generated OpenAPI operations, received ${operations.length}.`,
+      `Expected 62 generated OpenAPI operations, received ${operations.length}.`,
     );
   }
   const namespaces = collectNamespaceOperations(operations);
@@ -716,14 +718,37 @@ function isJsonMediaType(mediaType: string): boolean {
 }
 
 function responseSchemaPointer(
-  path: string,
-  method: "get" | "post",
-  status: number,
+  responsePointer: string,
   mediaType: string,
 ): string {
-  return `/paths/${encodePointerSegment(
-    path,
-  )}/${method}/responses/${status}/content/${encodePointerSegment(mediaType)}/schema`;
+  return `${responsePointer}/content/${encodePointerSegment(mediaType)}/schema`;
+}
+
+function resolveResponseObject(
+  document: JsonObject,
+  response: Record<string, unknown>,
+  inlinePointer: string,
+  label: string,
+): { readonly response: Record<string, unknown>; readonly pointer: string } {
+  const reference = response.$ref;
+  if (reference === undefined) {
+    return { response, pointer: inlinePointer };
+  }
+  if (
+    typeof reference !== "string" ||
+    !/^#\/components\/responses\/[^/]+$/.test(reference)
+  ) {
+    throw new Error(
+      `${label} uses unsupported response reference ${String(reference)}.`,
+    );
+  }
+  const pointer = reference.slice(1);
+  const resolved = getPointerValue(document, pointer);
+  assertRecord(resolved, `${label} response ${reference}`);
+  if (Object.hasOwn(resolved, "$ref")) {
+    throw new Error(`${label} response ${reference} must not be a reference.`);
+  }
+  return { response: resolved, pointer };
 }
 
 function componentValidatorExport(schema: unknown): string {
@@ -779,15 +804,20 @@ function collectResponseContracts(
         );
       }
       const status = Number(statusText);
+      const responseLabel = `Response ${statusText} for ${method} ${expected.path}`;
+      assertRecord(responseValue, responseLabel);
+      const { response: resolvedResponse, pointer: responsePointer } =
+        resolveResponseObject(
+          document,
+          responseValue,
+          `/paths/${encodePointerSegment(expected.path)}/${expected.method}/responses/${statusText}`,
+          responseLabel,
+        );
       assertRecord(
-        responseValue,
-        `Response ${statusText} for ${method} ${expected.path}`,
-      );
-      assertRecord(
-        responseValue.content,
+        resolvedResponse.content,
         `Response content ${statusText} for ${method} ${expected.path}`,
       );
-      const contentEntries = Object.entries(responseValue.content);
+      const contentEntries = Object.entries(resolvedResponse.content);
       if (contentEntries.length !== 1) {
         throw new Error(
           `${method} ${expected.path} ${statusText} must define exactly one response media type.`,
@@ -810,12 +840,7 @@ function collectResponseContracts(
           path: expected.path,
           status,
           contentTypes: [mediaType],
-          schemaPath: responseSchemaPointer(
-            expected.path,
-            expected.method,
-            status,
-            mediaType,
-          ),
+          schemaPath: responseSchemaPointer(responsePointer, mediaType),
           bodyType: "blob",
         });
         continue;
@@ -838,16 +863,27 @@ function collectResponseContracts(
       let validatorExport: string;
       if (typeof mediaValue.schema.$ref !== "string" && status >= 300) {
         const component = `${pascalCase(expected.operationId)}Response${status}`;
-        if (Object.hasOwn(schemas, component)) {
+        validatorExport = componentValidatorExport({
+          $ref: `#/components/schemas/${component}`,
+        });
+        const collision = Object.keys(schemas).find(
+          (existing) =>
+            componentValidatorExport({
+              $ref: `#/components/schemas/${existing}`,
+            }) === validatorExport,
+        );
+        if (collision === component) {
           throw new Error(
             `Generated response schema component collision: ${component}.`,
           );
         }
+        if (collision !== undefined) {
+          throw new Error(
+            `Generated response schema component collision: ${component} and ${collision} both export ${validatorExport}.`,
+          );
+        }
         // Keep the transport declaration inline; the plugin emits this exact copy.
         schemas[component] = structuredClone(mediaValue.schema);
-        validatorExport = componentValidatorExport({
-          $ref: `#/components/schemas/${component}`,
-        });
       } else {
         validatorExport =
           isRecord(mediaValue.schema) &&
@@ -859,12 +895,7 @@ function collectResponseContracts(
         expected.functionName,
         status,
       );
-      const schemaPath = responseSchemaPointer(
-        expected.path,
-        expected.method,
-        status,
-        mediaType,
-      );
+      const schemaPath = responseSchemaPointer(responsePointer, mediaType);
       metadata.push({
         operationId: expected.operationId,
         functionName: expected.functionName,
@@ -1071,8 +1102,14 @@ import type {
 );`,
     "CoreV3TextValue explicit null branch",
   );
-  const warning = replaceGeneratedFragment(
+  const sheetVia = replaceGeneratedFragment(
     v3TextValue,
+    "via: z.union([z.int(), z.string(), z.unknown()]).nullish(),",
+    "via: z.union([z.int(), z.string(), z.null()]).optional(),",
+    "SheetsJSON via explicit null branch",
+  );
+  const warning = replaceGeneratedFragment(
+    sheetVia,
     "export const zCoreV3Warning = z.record(z.string(), zCoreV3WarningDetail);",
     `export const zCoreV3Warning = z
   .record(z.string(), zCoreV3WarningDetail)
@@ -1188,17 +1225,22 @@ export type Options<
     "requireSefariaClient(options.client).$1<",
   );
   const jsonPatched = branded.replace(
-    /\{\n {4}responseValidator: ([\s\S]*?),\n {4}url: ("[^"]+"),\n {4}\.\.\.options,/g,
+    /\{\n( +)responseValidator: ([\s\S]*?),\n\1url: ("[^"]+"),\n\1\.\.\.options,/g,
     `{
-    ...options,
-    parseAs: "json",
-    responseStyle: "fields",
-    responseTransformer: async (data) => data,
-    responseValidator: $1,
-    url: $2,`,
+$1...options,
+$1parseAs: "json",
+$1responseStyle: "fields",
+$1responseTransformer: async (data) => data,
+$1responseValidator: $2,
+$1url: $3,`,
+  );
+  // Spreading options.headers drops a Headers instance; the client config already sends JSON Content-Type.
+  const headersPatched = jsonPatched.replace(
+    /\n( +)headers: \{\n +"Content-Type": "application\/json",\n +\.\.\.options\.headers,\n\1\},/g,
+    "",
   );
   const patched = replaceGeneratedFragment(
-    jsonPatched,
+    headersPatched,
     `{
     url: "/api/img-gen/{tref}",
     ...options,
@@ -1219,7 +1261,9 @@ export type Options<
   if (
     branded === metadata ||
     jsonPatched === branded ||
-    patched === jsonPatched ||
+    headersPatched === jsonPatched ||
+    patched.includes("options.headers") ||
+    patched === headersPatched ||
     clientCallCount !== securedCallCount
   ) {
     throw new Error(
@@ -1295,6 +1339,7 @@ async function generateHeyApiArtifacts(
         },
         {
           name: "@hey-api/sdk",
+          auth: false,
           client: false,
           operations: {
             strategy: "flat",

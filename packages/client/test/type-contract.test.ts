@@ -3,6 +3,7 @@ import type { z } from "zod";
 import { describe, expect, expectTypeOf, it } from "vitest";
 
 import {
+  ai,
   calendars,
   collections,
   createSefariaClient,
@@ -15,8 +16,10 @@ import {
   term,
   text,
   topic,
+  type ApiKeyError,
   type CoreFindRefsResponse,
   type CoreBilingualText,
+  type CoreRelatedResponse,
   type GetAsyncTaskStatusResponses,
   type CoreErrorResponse,
   type CoreLinkDisplayMetadata,
@@ -31,12 +34,15 @@ import {
   type CoreStringArrayOrNull,
   type CoreV3TextValue,
   type SefariaCacheOptions,
+  type SefariaClientOptions,
   type GetLinksErrors,
   type GetLinksData,
   type GetLinksResponses,
   type GetLexiconEntryData,
   type GetLexiconEntryErrors,
   type GetLexiconEntryResponses,
+  type GetRelatedData,
+  type GetRelatedResponses,
   type GetShapeData,
   type GetTextVersionsData,
   type GetV3TextsData,
@@ -44,6 +50,13 @@ import {
   type GetVersionsResponses,
   type PostFindRefsData,
   type PostFindRefsResponses,
+  type PostKnnSearchData,
+  type PostKnnSearchErrors,
+  type PostKnnSearchResponses,
+  type RelatedJson,
+  type SemanticSearchPostData,
+  type SemanticSearchResponse,
+  type SheetsJson,
   type VersionJson,
   type zCoreFindRefsResponse,
   type zCoreShapeChapter,
@@ -67,7 +80,8 @@ describe("generated request and response contracts", () => {
       collections,
       misc,
       ref,
-    ]).toHaveLength(11);
+      ai,
+    ]).toHaveLength(12);
     expect(Object.values(text)).toHaveLength(9);
     expect(Object.values(index)).toHaveLength(10);
     expect(Object.values(related)).toHaveLength(5);
@@ -79,6 +93,7 @@ describe("generated request and response contracts", () => {
     expect(Object.values(collections)).toHaveLength(3);
     expect(Object.values(misc)).toHaveLength(6);
     expect(Object.values(ref)).toHaveLength(1);
+    expect(Object.values(ai)).toHaveLength(1);
   });
 
   it("exposes required lexicon path inputs, open optional entry data and distinct error statuses", () => {
@@ -90,7 +105,10 @@ describe("generated request and response contracts", () => {
       entry?: { [key: string]: unknown };
       content_attr_names?: string[];
     }>();
-    expectTypeOf<keyof GetLexiconEntryErrors>().toEqualTypeOf<404 | 409>();
+    expectTypeOf<keyof GetLexiconEntryErrors>().toEqualTypeOf<
+      403 | 404 | 409
+    >();
+    expectTypeOf<GetLexiconEntryErrors[403]>().toEqualTypeOf<ApiKeyError>();
     expectTypeOf<GetLexiconEntryErrors[404]>().toEqualTypeOf<{
       error?: string;
     }>();
@@ -289,5 +307,58 @@ describe("generated request and response contracts", () => {
       Pick<CoreShapeCollapsedRecord, keyof CoreShapeMetadata>
     >().toEqualTypeOf<CoreShapeMetadata>();
     expectTypeOf<CoreLinksErrorResponse>().toMatchTypeOf<CoreErrorResponse>();
+  });
+
+  it("types API keys, semantic search, and corrected related bundles", () => {
+    expectTypeOf<SefariaClientOptions["apiKey"]>().toEqualTypeOf<
+      string | undefined
+    >();
+    expectTypeOf<
+      PostKnnSearchData["body"]
+    >().toEqualTypeOf<SemanticSearchPostData>();
+    expectTypeOf<SemanticSearchPostData["query"]>().toEqualTypeOf<string>();
+    expectTypeOf<
+      PostKnnSearchResponses[200]
+    >().toEqualTypeOf<SemanticSearchResponse>();
+    expectTypeOf<keyof PostKnnSearchErrors>().toEqualTypeOf<
+      400 | 401 | 403 | 429 | 502 | 503
+    >();
+    expectTypeOf<
+      GetRelatedResponses[200]
+    >().toEqualTypeOf<CoreRelatedResponse>();
+    expectTypeOf<CoreRelatedResponse>().toEqualTypeOf<
+      RelatedJson | CoreErrorResponse
+    >();
+    expectTypeOf<RelatedJson["links"]>().toEqualTypeOf<
+      Array<CoreLinkObject | CoreSheetLinkObject>
+    >();
+    expectTypeOf<
+      Pick<
+        CoreSheetLinkObject,
+        | "_id"
+        | "id"
+        | "type"
+        | "anchorRef"
+        | "anchorRefExpanded"
+        | "sheetUrl"
+        | "dateCreated"
+        | "combined_score"
+      >
+    >().toEqualTypeOf<{
+      _id: string;
+      id: string;
+      type: "sheet";
+      anchorRef: string;
+      anchorRefExpanded: Array<string>;
+      sheetUrl?: string | null;
+      dateCreated: string | null;
+      combined_score: number;
+    }>();
+    expectTypeOf<
+      NonNullable<GetRelatedData["query"]>["with_sheet_links"]
+    >().toEqualTypeOf<"0" | "1" | undefined>();
+    expectTypeOf<SheetsJson["via"]>().toEqualTypeOf<
+      number | string | null | undefined
+    >();
   });
 });

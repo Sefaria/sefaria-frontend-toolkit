@@ -267,6 +267,44 @@ describe("reader controller initialization", () => {
     await expect(aborted).rejects.toMatchObject({ name: "AbortError" });
   });
 
+  it("reports the HTTP status of a source or links 403", async () => {
+    const forbidden = () =>
+      Response.json(
+        {
+          error: "This key only accepts requests from its registered domain.",
+          code: "origin_not_allowed",
+          help: "https://developers.sefaria.org/docs/how-to-get-and-use-a-sefaria-api-key#origin_not_allowed",
+        },
+        { status: 403 },
+      );
+    await expect(
+      loadReaderController(
+        { tref: "Micah 6:8" },
+        createSefariaClient({ cache: false, fetch: async () => forbidden() }),
+      ),
+    ).rejects.toThrow(/\b403\b/);
+
+    const sourcePayload = sectionSourcePayload("Micah 6");
+    const controller = await loadReaderController(
+      { tref: "Micah 6:8" },
+      createSefariaClient({
+        cache: false,
+        fetch: async (input) => {
+          const path = new URL(input instanceof Request ? input.url : input)
+            .pathname;
+          return path.startsWith("/api/links/")
+            ? forbidden()
+            : Response.json(sourcePayload);
+        },
+      }),
+    );
+    expect(controller.snapshot.reader.connections).toMatchObject({
+      state: "unavailable",
+      reason: "failed",
+      message: expect.stringMatching(/\b403\b/),
+    });
+  });
+
   it("admits a documented links 400 but exposes a links transport failure", async () => {
     const sourcePayload = sectionSourcePayload("Micah 6");
     const documentedClient = createSefariaClient({

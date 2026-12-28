@@ -393,7 +393,9 @@ async function requestConnectionsResponse(
   if (result.error !== undefined && result.response.status === 400) {
     return { payload: result.error, status: 400 };
   }
-  throw new Error("The links request returned no data or documented error.");
+  throw new Error(
+    `The links request failed with HTTP ${result.response.status}.`,
+  );
 }
 
 function createConnectionsCommit(

@@ -23,11 +23,11 @@ Install an exact npm version or use a version-pinned npm CDN module. The npm `al
 
 ## The pinned source
 
-The corrections apply to [`docs/openAPI.json`](https://github.com/Sefaria/Sefaria-Project/blob/26503349c8c5d54567fb53c52619ebcca225c484/docs/openAPI.json) in `Sefaria/Sefaria-Project` at commit `26503349c8c5d54567fb53c52619ebcca225c484`. The downloaded file must have the SHA-256 digest `ae477027ea7d147ed5149687d49b1e11d724a73d286833f6bde40abd0f4f803d`.
+The corrections apply to [`docs/openAPI.json`](https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/docs/openAPI.json) in `Sefaria/Sefaria-Project` at commit `b61a00d2ae715eeecb68d316d48be0c761f656e6`. The downloaded file must have the SHA-256 digest `07594269625c84135a559dbfa2b5cee4a0bf1c940dee54aa7ff77668015ce622`.
 
 Each correction has source checks. The checks inspect the parts of Sefaria's file that the correction uses. They require each part to be absent or unchanged since the correction was written. The checks don't prove that the correction is still needed. If a check fails, client generation stops.
 
-There are 12 corrections, with 83 changes in total. They affect 19 of the client's 61 endpoints.
+There are 16 corrections, with 94 changes in total. They affect 20 of the client's 62 endpoints.
 
 ## Corrections by endpoint
 
@@ -58,12 +58,22 @@ Client function: `index.getIndexByTitle`
 
 - [Index response](#index-contract)
 
+### `POST /api/knn-search`
+
+Client function: `ai.postKnnSearch`
+
+- [Semantic-search result limit](#semantic-search-limit)
+- [Semantic-search key errors](#semantic-search-key-errors)
+
 ### `GET /api/links/{tref}`
 
 Client function: `related.getLinks`
 
+- [Shared sheet topic shape](#shared-sheet-topic)
+- [Sheet summary fields](#sheet-summary-contract)
 - [Text (v3) response](#v3-text-contract)
 - [Links response](#links-contract)
+- [Collection-sheet links](#sheet-link-contract)
 
 ### `GET /api/manuscripts/{tref}`
 
@@ -84,6 +94,10 @@ Client function: `related.getRelated`
 
 - [Shared sheet topic shape](#shared-sheet-topic)
 - [Sheet summary fields](#sheet-summary-contract)
+- [Text (v3) response](#v3-text-contract)
+- [Links response](#links-contract)
+- [Collection-sheet links](#sheet-link-contract)
+- [Related content response](#related-contract)
 
 ### `GET /api/shape/{title}`
 
@@ -237,7 +251,7 @@ Correction ID: `shared-sheet-topic`
 
 The pinned description defines sheet topics and user sheet tags as separate schemas, `SheetTopicJSON` and `UserSheetTagJSON`. The correction points both at one shared `CoreSheetTopic` schema. User sheet tags also keep an optional integer `count`.
 
-Endpoints: `GET /api/related/{tref}`, `GET /api/sheets/ref/{ref}`, `GET /api/sheets/tag-list/user/{user_id}`, `GET /api/sheets/user/{user_id}`, `GET /api/sheets/user/{user_id}/{sort_by}/{limiter}/{offset}`.
+Endpoints: `GET /api/links/{tref}`, `GET /api/related/{tref}`, `GET /api/sheets/ref/{ref}`, `GET /api/sheets/tag-list/user/{user_id}`, `GET /api/sheets/user/{user_id}`, `GET /api/sheets/user/{user_id}/{sort_by}/{limiter}/{offset}`.
 
 Evidence: [Sefaria source](https://github.com/Sefaria/Sefaria-Project/blob/898feda78d1bd6b24f66305081a54c8cf36406be/sourcesheets/views.py#L626-L639).
 
@@ -309,9 +323,9 @@ Source checks:
 
 Correction ID: `sheet-summary-contract`
 
-The pinned description already gave the sheet `id` a string type and `via` a nullable string. It also gave the display options and `date-time` formats. The correction changes `id` to an integer or a string. It changes `via` to a nullable integer and revises the option value types. It also allows an empty array for `options`. It removes the `date-time` formats from `created` and `published`.
+The pinned description already gave the sheet `id` a string type and `via` a nullable string described as the original owner's user ID. It also gave the display options and `date-time` formats. The correction changes `id` to an integer or a string. It changes `via` to an integer, a string, or null and describes it as the copied source sheet's ID. The current sheet-copy code writes an integer, the legacy editor wrote the source sheet's `id` value, and deployed sheets contain both types. It revises the option value types. It also allows an empty array for `options`. It removes the `date-time` formats from `created` and `published`.
 
-Endpoints: `GET /api/related/{tref}`, `GET /api/sheets/all-sheets/{limiter}/{offset}`, `GET /api/sheets/ref/{ref}`, `GET /api/sheets/user/{user_id}`, `GET /api/sheets/user/{user_id}/{sort_by}/{limiter}/{offset}`.
+Endpoints: `GET /api/links/{tref}`, `GET /api/related/{tref}`, `GET /api/sheets/all-sheets/{limiter}/{offset}`, `GET /api/sheets/ref/{ref}`, `GET /api/sheets/user/{user_id}`, `GET /api/sheets/user/{user_id}/{sort_by}/{limiter}/{offset}`.
 
 Evidence: [Sefaria source](https://github.com/Sefaria/Sefaria-Project/blob/898feda78d1bd6b24f66305081a54c8cf36406be/sourcesheets/views.py#L930-L964).
 
@@ -327,7 +341,9 @@ Source checks:
 | --- | --- | --- | --- |
 | `sheet-summary-id-type-remove` | Remove | `$.components.schemas.SheetsJSON.properties.id.type` | — |
 | `sheet-summary-id` | Update | `$.components.schemas.SheetsJSON.properties.id` | — |
-| `sheet-summary-via` | Update | `$.components.schemas.SheetsJSON.properties.via` | — |
+| `sheet-summary-via-type-remove` | Remove | `$.components.schemas.SheetsJSON.properties.via.type` | — |
+| `sheet-summary-via-nullable-remove` | Remove | `$.components.schemas.SheetsJSON.properties.via.nullable` | — |
+| `sheet-summary-via` | Update | `$.components.schemas.SheetsJSON.properties.via` | Accept the copied source sheet's integer or string ID. |
 | `sheet-summary-options-type-remove` | Remove | `$.components.schemas.SheetsJSON.properties.options.type` | — |
 | `sheet-summary-options-properties-remove` | Remove | `$.components.schemas.SheetsJSON.properties.options.properties` | — |
 | `sheet-summary-options-example-remove` | Remove | `$.components.schemas.SheetsJSON.properties.options.example` | — |
@@ -357,7 +373,20 @@ Source checks:
 
 ```json
 {
-  "type": "integer"
+  "description": "If this sheet was copied from another user's sheet, the ID of that source sheet, stored as an integer or a string depending on the code that made the copy. The source sheet's owner is in `viaOwnerName`.",
+  "oneOf": [
+    {
+      "type": "integer"
+    },
+    {
+      "type": "string"
+    },
+    {
+      "type": "string",
+      "nullable": true,
+      "enum": [null]
+    }
+  ]
 }
 ```
 
@@ -507,7 +536,7 @@ Evidence: [Sefaria source](https://github.com/Sefaria/Sefaria-Project/blob/898fe
 
 Source checks:
 
-- `$.paths['/api/texts/versions/{index}']` is unchanged (SHA-256 starting `7d3a1ad0fbf2`).
+- `$.paths['/api/texts/versions/{index}']` is unchanged (SHA-256 starting `85c9d1e969c6`).
 - `$.paths['/api/texts/versions/{tref}']` is absent.
 - `$.paths['/api/texts/versions/{index}'].parameters[0].name` equals `"index"`.
 - `$.paths['/api/texts/versions/{index}'].parameters[0]` is unchanged (SHA-256 starting `1e3ec10dc573`).
@@ -611,7 +640,7 @@ The published description for `GET /api/v3/texts/{tref}` already had a `warnings
 - 400: an invalid return format or a text adapter failure.
 - 404: an invalid, empty, or unavailable reference.
 
-Endpoints: `GET /api/calendars/topics/parasha`, `GET /api/links/{tref}`, `GET /api/ref/{tref}`, `GET /api/shape/{title}`, `GET /api/texts/versions/{tref}`, `GET /api/v2/index/{title}`, `GET /api/v3/texts/{tref}`.
+Endpoints: `GET /api/calendars/topics/parasha`, `GET /api/links/{tref}`, `GET /api/ref/{tref}`, `GET /api/related/{tref}`, `GET /api/shape/{title}`, `GET /api/texts/versions/{tref}`, `GET /api/v2/index/{title}`, `GET /api/v3/texts/{tref}`.
 
 Evidence: [Sefaria source](https://github.com/Sefaria/Sefaria-Project/blob/898feda78d1bd6b24f66305081a54c8cf36406be/api/views.py#L28-L88).
 
@@ -1699,9 +1728,9 @@ Source checks:
 
 Correction ID: `links-contract`
 
-The published description for `GET /api/links/{tref}` omits fields from the array items in the 200 response. It also omits the repeatable category filter. The correction adds link and sheet-link schemas and allows repeated category filters. It also documents an HTTP 400 error for whole-book references that request text.
+The published description for `GET /api/links/{tref}` omits fields from the array items in the 200 response. It also omits the repeatable category filter. The correction adds a link schema, uses the corrected sheet-link schema, and allows repeated category filters. It also documents an HTTP 400 error for whole-book references that request text.
 
-Endpoints: `GET /api/links/{tref}`.
+Endpoints: `GET /api/links/{tref}`, `GET /api/related/{tref}`.
 
 Evidence: [Sefaria source](https://github.com/Sefaria/Sefaria-Project/blob/898feda78d1bd6b24f66305081a54c8cf36406be/reader/views.py#L2386-L2433).
 
@@ -1876,29 +1905,6 @@ Source checks:
       }
     ]
   },
-  "CoreSheetLinkObject": {
-    "allOf": [
-      {
-        "$ref": "#/components/schemas/CoreLinkDisplayMetadata"
-      },
-      {
-        "type": "object",
-        "required": ["isSheet", "sourceRef", "sourceHeRef"],
-        "properties": {
-          "isSheet": {
-            "type": "boolean",
-            "enum": [true]
-          },
-          "sourceRef": {
-            "type": "string"
-          },
-          "sourceHeRef": {
-            "type": "string"
-          }
-        }
-      }
-    ]
-  },
   "CoreLinkResponse": {
     "oneOf": [
       {
@@ -1982,6 +1988,181 @@ Source checks:
 
 </details>
 
+<a id="sheet-link-contract"></a>
+
+### Collection-sheet links
+
+Correction ID: `sheet-link-contract`
+
+The published description has no schema for the collection-sheet links that `/api/links` and `/api/related` return when sheet links are requested. Each one is a full sheet summary from the same builder as `SheetsJSON`, with link display fields added by `format_sheet_as_link`. The correction models a sheet link as `SheetsJSON` plus the link display metadata. It requires the link ID, the sheet ID, a `type` of `sheet`, the anchor references, `isSheet`, `sourceRef`, `sourceHeRef`, the nullable `dateCreated`, and `combined_score`. The link's `category` is the collection's category, not `Sheets`.
+
+Endpoints: `GET /api/links/{tref}`, `GET /api/related/{tref}`.
+
+Evidence: [Sefaria source](https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/sefaria/sheets.py#L1249-L1280).
+
+Source checks:
+
+- `$.components.schemas.CoreSheetLinkObject` is absent.
+- `$.components.schemas.SheetsJSON` is unchanged (SHA-256 starting `1362d418aa2c`).
+
+| Change | Action | Target | Description |
+| --- | --- | --- | --- |
+| `sheet-link-schema` | Update | `$.components.schemas` | Model a collection-sheet link as the full sheet summary that the link builder formats. |
+
+<details>
+<summary>Values this correction sets</summary>
+
+`sheet-link-schema`:
+
+```json
+{
+  "CoreSheetLinkObject": {
+    "allOf": [
+      {
+        "$ref": "#/components/schemas/SheetsJSON"
+      },
+      {
+        "$ref": "#/components/schemas/CoreLinkDisplayMetadata"
+      },
+      {
+        "type": "object",
+        "required": [
+          "_id",
+          "id",
+          "type",
+          "anchorRef",
+          "anchorRefExpanded",
+          "isSheet",
+          "sourceRef",
+          "sourceHeRef",
+          "dateCreated",
+          "combined_score"
+        ],
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["sheet"]
+          },
+          "anchorRef": {
+            "$ref": "#/components/schemas/ref"
+          },
+          "anchorRefExpanded": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ref"
+            }
+          },
+          "isSheet": {
+            "type": "boolean",
+            "enum": [true]
+          },
+          "sourceRef": {
+            "type": "string"
+          },
+          "sourceHeRef": {
+            "type": "string"
+          },
+          "dateCreated": {
+            "type": "string",
+            "nullable": true
+          },
+          "combined_score": {
+            "type": "number"
+          }
+        }
+      }
+    ]
+  }
+}
+```
+
+</details>
+
+<a id="related-contract"></a>
+
+### Related content response
+
+Correction ID: `related-contract`
+
+The published description for `GET /api/related/{tref}` makes every bundle field optional. It lists links with `RelatedLinkJSON`, a looser copy of the `/api/links` item that does not declare the `isSheet` collection-sheet links that `with_sheet_links=1` adds. An invalid reference returns an HTTP 200 error object, which the all-optional schema accepts as empty data. The correction requires `links` and `sheets` and makes each link the corrected `/api/links` link or sheet-link object, because the handler builds both lists with the same `get_links` call. It makes the 200 response a union of the bundle and the Core JSON error schema. The handler's undocumented signed-in `private=1` branch and its `guides` field remain unmodeled.
+
+Endpoints: `GET /api/related/{tref}`.
+
+Evidence: [Sefaria source](https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/reader/views.py#L3109-L3150).
+
+Source checks:
+
+- `$.components.schemas.RelatedJSON` is unchanged (SHA-256 starting `319eec8884c1`).
+- `$.components.schemas.CoreRelatedResponse` is absent.
+- `$.paths['/api/related/{tref}'].get.responses['200'].content['application/json'].schema['$ref']` equals `"#/components/schemas/RelatedJSON"`.
+
+| Change | Action | Target | Description |
+| --- | --- | --- | --- |
+| `related-required` | Update | `$.components.schemas.RelatedJSON` | Require the link and sheet lists that every successful public related response includes. |
+| `related-links-items-remove` | Remove | `$.components.schemas.RelatedJSON.properties.links.items` | Remove the looser related link copy before reusing the corrected link items. |
+| `related-links-items` | Update | `$.components.schemas.RelatedJSON.properties.links` | Reuse the corrected link and collection-sheet link objects from the shared link builder. |
+| `related-response-schema` | Update | `$.components.schemas` | Distinguish a successful related bundle from HTTP 200 JSON errors. |
+| `related-response-ref` | Update | `$.paths['/api/related/{tref}'].get.responses['200'].content['application/json'].schema['$ref']` | Use the related success-or-error response schema. |
+
+<details>
+<summary>Values this correction sets</summary>
+
+`related-required`:
+
+```json
+{
+  "required": ["links", "sheets"]
+}
+```
+
+`related-links-items`:
+
+```json
+{
+  "items": {
+    "oneOf": [
+      {
+        "$ref": "#/components/schemas/CoreLinkObject"
+      },
+      {
+        "$ref": "#/components/schemas/CoreSheetLinkObject"
+      }
+    ]
+  }
+}
+```
+
+`related-response-schema`:
+
+```json
+{
+  "CoreRelatedResponse": {
+    "oneOf": [
+      {
+        "$ref": "#/components/schemas/RelatedJSON"
+      },
+      {
+        "$ref": "#/components/schemas/CoreErrorResponse"
+      }
+    ]
+  }
+}
+```
+
+`related-response-ref`:
+
+```json
+"#/components/schemas/CoreRelatedResponse"
+```
+
+</details>
+
 <a id="linker-detection-contract"></a>
 
 ### Citation detection (find-refs)
@@ -1996,9 +2177,9 @@ Evidence: [Sefaria source](https://github.com/Sefaria/Sefaria-Project/blob/898fe
 
 Source checks:
 
-- `$.paths['/api/find-refs'].post` is unchanged (SHA-256 starting `ace9410fb005`).
+- `$.paths['/api/find-refs'].post` is unchanged (SHA-256 starting `2edc296b32f7`).
 - `$.paths['/api/find-refs'].post.parameters` is absent.
-- `$.paths['/api/find-refs'].post.responses['200']` equals ``{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/FindRefsAPIResponse"}}},"description":"Shape of the `result` field returned by `GET /api/async/{task_id}` on successful completion."}``.
+- `$.paths['/api/find-refs'].post.responses['200']` equals ``{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/FindRefsAPIResponse"}}},"description":"Shape of the `result` field returned by `GET /api/async/{task_id}` on successful completion.","headers":{"x-sefaria-key-status":{"$ref":"#/components/headers/XSefariaKeyStatus"}}}``.
 - `$.components.schemas.FindRefsAPIResponse` is unchanged (SHA-256 starting `ab16f29518e4`).
 - `$.components.schemas.AsyncTaskSuccess` is unchanged (SHA-256 starting `4ef7fa723544`).
 - `$.components.schemas.CoreFindRefsRequest` is absent.
@@ -2253,6 +2434,69 @@ Source checks:
 ```json
 {
   "enum": [true]
+}
+```
+
+</details>
+
+<a id="semantic-search-limit"></a>
+
+### Semantic-search result limit
+
+Correction ID: `semantic-search-limit`
+
+The published request schema for `POST /api/knn-search` gives `result_limit` a default of 10. The handler uses 10 only when neither `result_limit` nor the older `limit` is sent. A schema default would add `result_limit` to a body that sends only `limit`, and the handler prefers `result_limit`. The correction removes the default and leaves the fallback to the server.
+
+Endpoints: `POST /api/knn-search`.
+
+Evidence: [Sefaria source](https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/api/views.py#L414-L420).
+
+Source checks:
+
+- `$.components.schemas.SemanticSearchPOSTData.properties.result_limit` is unchanged (SHA-256 starting `9839533c14f8`).
+
+| Change | Action | Target | Description |
+| --- | --- | --- | --- |
+| `semantic-search-limit-default-remove` | Remove | `$.components.schemas.SemanticSearchPOSTData.properties.result_limit.default` | Leave the result-limit fallback to the handler, which also reads the older limit field. |
+
+<a id="semantic-search-key-errors"></a>
+
+### Semantic-search key errors
+
+Correction ID: `semantic-search-key-errors`
+
+The published 401 and 403 schemas for `POST /api/knn-search` make every field optional, so an empty object passes. The API gateway writes every key denial with `error`, `code`, and `help` through one function. The correction requires those three fields on both responses, as the shared `ApiKeyError` schema already does.
+
+Endpoints: `POST /api/knn-search`.
+
+Evidence: [Sefaria source](https://github.com/Sefaria/Sefaria-Project/blob/b61a00d2ae715eeecb68d316d48be0c761f656e6/auth-service/internal/authz/decide.go#L238-L241).
+
+Source checks:
+
+- `$.paths['/api/knn-search'].post.responses['401'].content['application/json'].schema` is unchanged (SHA-256 starting `82704e0291f6`).
+- `$.paths['/api/knn-search'].post.responses['403'].content['application/json'].schema` is unchanged (SHA-256 starting `0d551c37bae3`).
+
+| Change | Action | Target | Description |
+| --- | --- | --- | --- |
+| `semantic-search-401-required` | Update | `$.paths['/api/knn-search'].post.responses['401'].content['application/json'].schema` | Require the fields that every gateway key denial writes. |
+| `semantic-search-403-required` | Update | `$.paths['/api/knn-search'].post.responses['403'].content['application/json'].schema` | Require the fields that every gateway key denial writes. |
+
+<details>
+<summary>Values this correction sets</summary>
+
+`semantic-search-401-required`:
+
+```json
+{
+  "required": ["error", "code", "help"]
+}
+```
+
+`semantic-search-403-required`:
+
+```json
+{
+  "required": ["error", "code", "help"]
 }
 ```
 

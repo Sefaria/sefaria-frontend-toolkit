@@ -1,0 +1,61 @@
+{
+  "results": [
+    {
+      "ref": "Kedushat Levi, Deuteronomy, Shoftim 1",
+      "url": "Kedushat_Levi,_Deuteronomy,_Shoftim.1",
+      "index_title": "Kedushat Levi",
+      "language": "en",
+      "version_title": "Kedushat Levi translated by Rb. Eliyahu Munk",
+      "primary_category": "Chasidut",
+      "all_categories": ["Chasidut", "Early Works"],
+      "text": "benefit of the doubt, i.e. as the Talmud in Megillah 12 words it: ”man is measured by the yardsticks he applies to others.”"
+    },
+    {
+      "ref": "Orchot Tzadikim 25:23",
+      "url": "Orchot_Tzadikim.25.23",
+      "index_title": "Orchot Tzadikim",
+      "language": "en",
+      "version_title": "Orchot Tzaddikim, trans. Seymour J. Cohen, Ktav Pub House, 1982",
+      "primary_category": "Musar",
+      "all_categories": ["Musar", "Rishonim"],
+      "text": "If you see a man who speaks a word or does a deed which can be interpreted either favorably or unfavorably, then if he is a man who reveres God you are obliged to give him the benefit of the doubt, even if the unfavorable interpretation appears more likely. And if he is an ordinary person who guards himself from sin, but occasionally stumbles, it is still your duty to put doubt aside and decide his favor. And our Sages, of blessed memory, said: \"He who judges his neighbor in the scale of merit is himself judged favorably\" (Shabbath 127b). And this is a positive commandment in the Torah, as it is said, \"But in righteousness shalt thou judge thy neighbor\" (Lev. 19:15). And if the matter inclines to the unfavorable interpretation, let it be with you as though there were a doubt and do not judge the man unfavorably. But if the man's deeds for the most part are evil, and you know that he is not one who reveres God in his heart, then you should put the unfavorable interpretation on his deeds and words."
+    },
+    {
+      "ref": "Rambam on Pirkei Avot 1:6:2",
+      "url": "Rambam_on_Pirkei_Avot.1.6.2",
+      "index_title": "Rambam on Pirkei Avot",
+      "language": "en",
+      "version_title": "Sefaria Community Translation",
+      "primary_category": "Commentary",
+      "all_categories": [
+        "Mishnah",
+        "Rishonim on Mishnah",
+        "Rambam",
+        "Seder Nezikin"
+      ],
+      "text": "\"and judge every person as meritorious:\" Its subject is when there is a person whom you do not about him if he is righteous or if he is wicked and you see him doing an act or saying something and if you interpret it one way it will be good and if you interpret in another way it will be bad - [in this case,] take it to the good and do not think bad about it. But if the man is known to be famously righteous and of good deeds; and an action of his is seen that all of its aspects indicate that it is a bad deed and a person can only determine it to be good with great stretching and a distant possibility, it is fit that you take it that it is good, since there is some aspect of a possibility that it is good."
+    }
+  ],
+  "linked_refs": [
+    {
+      "ref": "Pirkei Avot 1:6",
+      "text": "Joshua ben Perahiah and Nittai the Arbelite received [the oral tradition] from them. Joshua ben Perahiah used to say: appoint for thyself a teacher, and acquire for thyself a companion and judge all men with the scale weighted in his favor."
+    },
+    {
+      "ref": "Leviticus 19:15",
+      "text": "You shall not render an unfair decision: do not favor the poor or show deference to the rich; judge your kindred fairly."
+    },
+    {
+      "ref": "Shabbat 127a:14",
+      "text": "<b>Rav Yehuda bar Sheila said</b> that <b>Rabbi Asi said</b> that <b>Rabbi Yoḥanan said:</b> There are <b>six matters a person enjoys</b> the <b>profits of in this world, and</b> nevertheless <b>the principal exists for him for the World-to-Come, and they are: Hospitality</b> toward <b>guests, and visiting</b> the <b>sick, and consideration</b> during <b>prayer,</b> and <b>rising early to the study hall, and one who raises his sons to</b> engage <b>in Torah study, and one who judges another favorably,</b> giving him the benefit of the doubt."
+    },
+    {
+      "ref": "Shabbat 97a:4",
+      "text": "On the topic of Miriam’s leprosy, the Gemara cites that which <b>Reish Lakish said: One who suspects the innocent</b> of indiscretion <b>is afflicted in his body, as it is written:</b> “And Moses answered and said: <b>But they will not believe me</b> and will not hearken to my voice, for they will say, God did not appear to you” (Exodus 4:1), <b>and it is revealed before the Holy One, Blessed be He, that the Jewish people would believe.</b> The Holy One, Blessed be He, <b>said to</b> Moses: <b>They are believers, the children of believers; and ultimately, you will not believe.</b>"
+    },
+    {
+      "ref": "Shevuot 30a:12",
+      "text": "<b>The Sages taught:</b> The verse states: <b>“But in righteousness shall you judge your colleague”</b> (Leviticus 19:15), from which it is derived: The court must ensure <b>that there will not be</b> a situation where <b>one</b> litigant <b>is sitting and one</b> litigant <b>is standing,</b> or a situation where <b>one</b> litigant <b>says everything</b> that <b>he needs</b> to say to present his case <b>and one</b> litigant, the judge <b>says to him: Curtail your statement. Alternatively,</b> it is derived from the verse: <b>“But in righteousness shall you judge your colleague,”</b> that you <b>should judge another favorably,</b> and seek to find justification for his actions, even if when interpreted differently his actions could be judged unfavorably."
+    }
+  ]
+}

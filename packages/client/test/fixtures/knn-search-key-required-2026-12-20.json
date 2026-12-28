@@ -1,0 +1,5 @@
+{
+  "code": "api_key_required",
+  "error": "This route requires an x-api-key header.",
+  "help": "https://developers.sefaria.org/docs/how-to-get-and-use-a-sefaria-api-key#api_key_required"
+}

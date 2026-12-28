@@ -68,4 +68,32 @@ describe("this week's portion", () => {
     expect(card.sref).toBe("");
     expect(status.textContent).toMatch(/no Torah portion/);
   });
+
+  it("reports a documented error instead of saying there is no portion", async () => {
+    const card = { sref: "" };
+    const status = { textContent: null as string | null };
+    const ref = await showWeeklyPortion({
+      card,
+      status,
+      date: new Date(2027, 0, 8),
+      client: createSefariaClient({
+        cache: false,
+        fetch: async () =>
+          new Response(
+            JSON.stringify({
+              error:
+                "This key only accepts requests from its registered domain.",
+              code: "origin_not_allowed",
+              help: "https://developers.sefaria.org/docs/how-to-get-and-use-a-sefaria-api-key#origin_not_allowed",
+            }),
+            { status: 403, headers: { "content-type": "application/json" } },
+          ),
+      }),
+    });
+    expect(ref).toBeUndefined();
+    expect(card.sref).toBe("");
+    expect(status.textContent).toBe(
+      "Sefaria's calendar returned an error (HTTP 403): This key only accepts requests from its registered domain.",
+    );
+  });
 });

@@ -360,7 +360,9 @@ export function createSefariaReaderRecordLoader(
           400,
         );
       }
-      throw new Error("The links request returned no documented response.");
+      throw new Error(
+        `The links request failed with HTTP ${result.response.status}.`,
+      );
     },
   };
 }

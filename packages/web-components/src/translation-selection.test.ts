@@ -273,3 +273,24 @@ test("aborting an ignored-abort missing-language response prevents the fallback 
   ).rejects.toBe(controller.signal.reason);
   expect(getText).toHaveBeenCalledTimes(1);
 });
+
+test("a text 403 failure reports its HTTP status", async () => {
+  const client = createSefariaClient({
+    cache: false,
+    fetch: async () =>
+      Response.json(
+        {
+          error: "This key only accepts requests from its registered domain.",
+          code: "origin_not_allowed",
+          help: "https://developers.sefaria.org/docs/how-to-get-and-use-a-sefaria-api-key#origin_not_allowed",
+        },
+        { status: 403 },
+      ),
+  });
+  await expect(
+    loadTextSegmentViewModel(
+      { tref: "Micah 6:8", version: { language: "english" } },
+      client,
+    ),
+  ).rejects.toThrow(/\b403\b/);
+});

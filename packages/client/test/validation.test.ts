@@ -32,10 +32,12 @@ import {
 } from "../src/generated/response-validators.gen.js";
 import {
   zCoreFindRefsResponse,
+  zCoreSheetLinkObject,
   zCoreStringArrayOrNull,
   zCoreV3AvailableVersion,
   zCoreV3TextValue,
   zCoreV3Version,
+  zSemanticSearchPostData,
   zSheetsJson,
 } from "../src/generated/zod.gen.js";
 import {
@@ -70,6 +72,18 @@ describe("public generated response validators", () => {
       status: 200,
     });
     expect(contract?.schema?.parse(payload)).toEqual(payload);
+  });
+
+  it("preserves every captured collection-sheet link field when parsed", async () => {
+    const payload = (await readFixture(
+      "related-sheet-links-2026-12-20.json",
+    )) as { links: Record<string, unknown>[] };
+    const sheetLinks = payload.links.filter((link) => "isSheet" in link);
+
+    expect(sheetLinks).toHaveLength(2);
+    for (const link of sheetLinks) {
+      expect(zCoreSheetLinkObject.parse(link)).toEqual(link);
+    }
   });
 
   it("keeps lexicon wrapper and error fields optional without accepting malformed fields", () => {
@@ -130,8 +144,15 @@ describe("public generated response validators", () => {
       const pathItem = (api.paths as JsonObject)[operation.path] as JsonObject;
       const responses = (pathItem[operation.method] as JsonObject)
         .responses as JsonObject;
-      for (const [statusText, response] of Object.entries(responses)) {
-        const content = (response as JsonObject).content as JsonObject;
+      for (const [statusText, declared] of Object.entries(responses)) {
+        const reference = (declared as JsonObject).$ref;
+        const response =
+          typeof reference === "string"
+            ? (((api.components as JsonObject).responses as JsonObject)[
+                reference.replace("#/components/responses/", "")
+              ] as JsonObject)
+            : (declared as JsonObject);
+        const content = response.content as JsonObject;
         const json = content["application/json"] as JsonObject | undefined;
         if (json === undefined) {
           continue;
@@ -254,12 +275,19 @@ describe("public generated response validators", () => {
     expect(
       validateGetLinks200([
         {
+          _id: "5c7e6861a5b958ffd6ec3f02",
+          id: "160619",
+          type: "sheet",
+          anchorRef: "Micah 6:8",
+          anchorRefExpanded: ["Micah 6:8"],
           isSheet: true,
           index_title: "Sheet",
           category: "Sheets",
           collectiveTitle: { en: "Sheet", he: "Sheet" },
           sourceRef: "Sheet",
           sourceHeRef: "Sheet",
+          dateCreated: null,
+          combined_score: 0,
         },
       ]),
     ).toBe(true);
@@ -410,6 +438,14 @@ describe("public generated response validators", () => {
     ).toBe(true);
   });
 
+  it("does not add a result_limit that would override a deprecated semantic-search limit", () => {
+    const body = { query: "mercy", limit: 2 };
+
+    expect(zSemanticSearchPostData.parse(body)).not.toHaveProperty(
+      "result_limit",
+    );
+  });
+
   it("validates only supported sheet options representations", () => {
     expect(zSheetsJson.safeParse({ options: {} }).success).toBe(true);
     expect(zSheetsJson.safeParse({ options: [] }).success).toBe(true);
@@ -420,6 +456,13 @@ describe("public generated response validators", () => {
     ).toBe(false);
     expect(zSheetsJson.safeParse({ options: [1] }).success).toBe(false);
   });
+
+  it.each([[{}], [[]], [true], [1.5]])(
+    "rejects the sheet via value %j",
+    (via) => {
+      expect(zSheetsJson.safeParse({ via }).success).toBe(false);
+    },
+  );
 
   it("enforces generated required, strict, and minProperties constraints", async () => {
     expect(

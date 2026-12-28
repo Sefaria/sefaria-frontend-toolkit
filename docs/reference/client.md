@@ -170,6 +170,7 @@ Configuration used to create an isolated Sefaria API client.
 
 | Property | Modifier | Type | Description |
 | --- | --- | --- | --- |
+| <a id="property-apikey"></a> `apiKey?` | `readonly` | `string` | Sefaria project API key, sent only in the `x-api-key` header. Optional except for operations that require a key, such as `ai.postKnnSearch`; without one, those resolve to Sefaria's typed HTTP 401 error. Keyed responses remain cacheable and never share entries with requests sent under a different key or without a key. |
 | <a id="property-baseurl"></a> `baseUrl?` | `readonly` | `string` | API origin. Defaults to `https://www.sefaria.org`. |
 | <a id="property-cache"></a> `cache?` | `readonly` | `false` \| [`SefariaCacheOptions`](#sefariacacheoptions) | Bounded per-client response caching. Enabled with defaults when omitted. |
 | <a id="property-fetch"></a> `fetch?` | `readonly` | (`input`, `init?`) => `Promise`\<`Response`\> | Fetch implementation used for requests, testing, or host integration. |
@@ -308,7 +309,7 @@ Non-throwing validation result for externally supplied response-shaped JSON.
 
 ## Generated functions by namespace
 
-The client has 61 generated functions, one for each endpoint in the corrected API description. The functions are grouped into namespaces that follow the sections of [Sefaria's API](https://developers.sefaria.org/), and each namespace is exported from the package root. Call a function with a client and its request options, for example `text.getV3Texts({ client, path: { tref: "Micah 6:8" } })`.
+The client has 62 generated functions, one for each endpoint in the corrected API description. The functions are grouped into namespaces that follow the sections of [Sefaria's API](https://developers.sefaria.org/), and each namespace is exported from the package root. Call a function with a client and its request options, for example `text.getV3Texts({ client, path: { tref: "Micah 6:8" } })`.
 
 - **Options type** describes the path, query, and body options that the function accepts.
 - **Responses type** maps each documented success status to its response body. **Errors type**, where there is one, does the same for documented error statuses.
@@ -319,117 +320,123 @@ The client has 61 generated functions, one for each endpoint in the corrected AP
 
 | Function | Request | Summary | Options type | Responses type | Errors type | Validators |
 | --- | --- | --- | --- | --- | --- | --- |
-| `text.getV3Texts` | `GET /api/v3/texts/{tref}` | Texts (v3) | `GetV3TextsData` | `GetV3TextsResponses` | `GetV3TextsErrors` | `validateGetV3Texts200` (200)<br>`validateGetV3Texts400` (400)<br>`validateGetV3Texts404` (404) |
-| `text.getV1Texts` | `GET /api/texts/{tref}` | Texts (v1) | `GetV1TextsData` | `GetV1TextsResponses` | — | `validateGetV1Texts200` (200) |
-| `text.getTranslations` | `GET /api/texts/translations` | Languages | `GetTranslationsData` | `GetTranslationsResponses` | — | `validateGetTranslations200` (200) |
-| `text.getTranslationsLang` | `GET /api/texts/translations/{lang}` | Translations | `GetTranslationsLangData` | `GetTranslationsLangResponses` | — | `validateGetTranslationsLang200` (200) |
-| `text.getManuscripts` | `GET /api/manuscripts/{tref}` | Manuscripts | `GetManuscriptsData` | `GetManuscriptsResponses` | — | `validateGetManuscripts200` (200) |
-| `text.getTextsRandom` | `GET /api/texts/random` | Random Text | `GetTextsRandomData` | `GetTextsRandomResponses` | — | `validateGetTextsRandom200` (200) |
-| `text.getBulktext` | `GET /api/bulktext/{refs}` | — | `GetBulktextData` | `GetBulktextResponses` | — | `validateGetBulktext200` (200) |
-| `text.getPassages` | `GET /api/passages/{refs}` | — | `GetPassagesData` | `GetPassagesResponses` | — | `validateGetPassages200` (200) |
-| `text.getTextVersions` | `GET /api/texts/versions/{tref}` | Versions | `GetTextVersionsData` | `GetTextVersionsResponses` | — | `validateGetTextVersions200` (200) |
+| `text.getV3Texts` | `GET /api/v3/texts/{tref}` | Texts (v3) | `GetV3TextsData` | `GetV3TextsResponses` | `GetV3TextsErrors` | `validateGetV3Texts200` (200)<br>`validateGetV3Texts400` (400)<br>`validateGetV3Texts403` (403)<br>`validateGetV3Texts404` (404) |
+| `text.getV1Texts` | `GET /api/texts/{tref}` | Texts (v1) | `GetV1TextsData` | `GetV1TextsResponses` | `GetV1TextsErrors` | `validateGetV1Texts200` (200)<br>`validateGetV1Texts403` (403) |
+| `text.getTranslations` | `GET /api/texts/translations` | Languages | `GetTranslationsData` | `GetTranslationsResponses` | `GetTranslationsErrors` | `validateGetTranslations200` (200)<br>`validateGetTranslations403` (403) |
+| `text.getTranslationsLang` | `GET /api/texts/translations/{lang}` | Translations | `GetTranslationsLangData` | `GetTranslationsLangResponses` | `GetTranslationsLangErrors` | `validateGetTranslationsLang200` (200)<br>`validateGetTranslationsLang403` (403) |
+| `text.getManuscripts` | `GET /api/manuscripts/{tref}` | Manuscripts | `GetManuscriptsData` | `GetManuscriptsResponses` | `GetManuscriptsErrors` | `validateGetManuscripts200` (200)<br>`validateGetManuscripts403` (403) |
+| `text.getTextsRandom` | `GET /api/texts/random` | Random Text | `GetTextsRandomData` | `GetTextsRandomResponses` | `GetTextsRandomErrors` | `validateGetTextsRandom200` (200)<br>`validateGetTextsRandom403` (403) |
+| `text.getBulktext` | `GET /api/bulktext/{refs}` | — | `GetBulktextData` | `GetBulktextResponses` | `GetBulktextErrors` | `validateGetBulktext200` (200)<br>`validateGetBulktext403` (403) |
+| `text.getPassages` | `GET /api/passages/{refs}` | — | `GetPassagesData` | `GetPassagesResponses` | `GetPassagesErrors` | `validateGetPassages200` (200)<br>`validateGetPassages403` (403) |
+| `text.getTextVersions` | `GET /api/texts/versions/{tref}` | Versions | `GetTextVersionsData` | `GetTextVersionsResponses` | — | `validateGetTextVersions200` (200)<br>`validateGetTextVersions403` (403) |
 
 ### `index`
 
 | Function | Request | Summary | Options type | Responses type | Errors type | Validators |
 | --- | --- | --- | --- | --- | --- | --- |
-| `index.getV2Index` | `GET /api/v2/raw/index/{index_title}` | Index (v2) | `GetV2IndexData` | `GetV2IndexResponses` | — | `validateGetV2Index200` (200) |
-| `index.getIndex` | `GET /api/index` | Table of Contents | `GetIndexData` | `GetIndexResponses` | — | `validateGetIndex200` (200) |
-| `index.getShape` | `GET /api/shape/{title}` | Shape | `GetShapeData` | `GetShapeResponses` | — | `validateGetShape200` (200) |
-| `index.getAuthorIndexes` | `GET /api/authors/{author_slug}/indexes` | — | `GetAuthorIndexesData` | `GetAuthorIndexesResponses` | — | `validateGetAuthorIndexes200` (200) |
-| `index.getIndexTitles` | `GET /api/index/titles` | — | `GetIndexTitlesData` | `GetIndexTitlesResponses` | — | `validateGetIndexTitles200` (200) |
-| `index.getIndexByTitle` | `GET /api/index/{title}` | — | `GetIndexByTitleData` | `GetIndexByTitleResponses` | — | `validateGetIndexByTitle200` (200) |
-| `index.getIndexV2` | `GET /api/v2/index/{title}` | — | `GetIndexV2Data` | `GetIndexV2Responses` | — | `validateGetIndexV2200` (200) |
-| `index.getCounts` | `GET /api/counts/{title}` | — | `GetCountsData` | `GetCountsResponses` | — | `validateGetCounts200` (200) |
-| `index.getCountsLinks` | `GET /api/counts/links/{cat1}/{cat2}` | — | `GetCountsLinksData` | `GetCountsLinksResponses` | — | `validateGetCountsLinks200` (200) |
-| `index.getCountsWords` | `GET /api/counts/words/{title}/{version}/{language}` | — | `GetCountsWordsData` | `GetCountsWordsResponses` | — | `validateGetCountsWords200` (200) |
+| `index.getV2Index` | `GET /api/v2/raw/index/{index_title}` | Index (v2) | `GetV2IndexData` | `GetV2IndexResponses` | `GetV2IndexErrors` | `validateGetV2Index200` (200)<br>`validateGetV2Index403` (403) |
+| `index.getIndex` | `GET /api/index` | Table of Contents | `GetIndexData` | `GetIndexResponses` | `GetIndexErrors` | `validateGetIndex200` (200)<br>`validateGetIndex403` (403) |
+| `index.getShape` | `GET /api/shape/{title}` | Shape | `GetShapeData` | `GetShapeResponses` | `GetShapeErrors` | `validateGetShape200` (200)<br>`validateGetShape403` (403) |
+| `index.getAuthorIndexes` | `GET /api/authors/{author_slug}/indexes` | — | `GetAuthorIndexesData` | `GetAuthorIndexesResponses` | `GetAuthorIndexesErrors` | `validateGetAuthorIndexes200` (200)<br>`validateGetAuthorIndexes403` (403) |
+| `index.getIndexTitles` | `GET /api/index/titles` | — | `GetIndexTitlesData` | `GetIndexTitlesResponses` | `GetIndexTitlesErrors` | `validateGetIndexTitles200` (200)<br>`validateGetIndexTitles403` (403) |
+| `index.getIndexByTitle` | `GET /api/index/{title}` | — | `GetIndexByTitleData` | `GetIndexByTitleResponses` | `GetIndexByTitleErrors` | `validateGetIndexByTitle200` (200)<br>`validateGetIndexByTitle403` (403) |
+| `index.getIndexV2` | `GET /api/v2/index/{title}` | — | `GetIndexV2Data` | `GetIndexV2Responses` | `GetIndexV2Errors` | `validateGetIndexV2200` (200)<br>`validateGetIndexV2403` (403) |
+| `index.getCounts` | `GET /api/counts/{title}` | — | `GetCountsData` | `GetCountsResponses` | `GetCountsErrors` | `validateGetCounts200` (200)<br>`validateGetCounts403` (403) |
+| `index.getCountsLinks` | `GET /api/counts/links/{cat1}/{cat2}` | — | `GetCountsLinksData` | `GetCountsLinksResponses` | `GetCountsLinksErrors` | `validateGetCountsLinks200` (200)<br>`validateGetCountsLinks403` (403) |
+| `index.getCountsWords` | `GET /api/counts/words/{title}/{version}/{language}` | — | `GetCountsWordsData` | `GetCountsWordsResponses` | `GetCountsWordsErrors` | `validateGetCountsWords200` (200)<br>`validateGetCountsWords403` (403) |
 
 ### `related`
 
 | Function | Request | Summary | Options type | Responses type | Errors type | Validators |
 | --- | --- | --- | --- | --- | --- | --- |
-| `related.getRelated` | `GET /api/related/{tref}` | Related | `GetRelatedData` | `GetRelatedResponses` | — | `validateGetRelated200` (200) |
-| `related.getRelatedWebsites` | `GET /api/related/{tref}/websites` | Related Web Pages | `GetRelatedWebsitesData` | `GetRelatedWebsitesResponses` | — | `validateGetRelatedWebsites200` (200) |
-| `related.getLinks` | `GET /api/links/{tref}` | Links | `GetLinksData` | `GetLinksResponses` | `GetLinksErrors` | `validateGetLinks200` (200)<br>`validateGetLinks400` (400) |
-| `related.getRefTopicLinks` | `GET /api/ref-topic-links/{tref}` | Ref-Topic-Links | `GetRefTopicLinksData` | `GetRefTopicLinksResponses` | — | `validateGetRefTopicLinks200` (200) |
-| `related.getLinkSummary` | `GET /api/link-summary/{ref}` | — | `GetLinkSummaryData` | `GetLinkSummaryResponses` | — | `validateGetLinkSummary200` (200) |
+| `related.getRelated` | `GET /api/related/{tref}` | Related | `GetRelatedData` | `GetRelatedResponses` | `GetRelatedErrors` | `validateGetRelated200` (200)<br>`validateGetRelated403` (403) |
+| `related.getRelatedWebsites` | `GET /api/related/{tref}/websites` | Related Web Pages | `GetRelatedWebsitesData` | `GetRelatedWebsitesResponses` | `GetRelatedWebsitesErrors` | `validateGetRelatedWebsites200` (200)<br>`validateGetRelatedWebsites403` (403) |
+| `related.getLinks` | `GET /api/links/{tref}` | Links | `GetLinksData` | `GetLinksResponses` | `GetLinksErrors` | `validateGetLinks200` (200)<br>`validateGetLinks400` (400)<br>`validateGetLinks403` (403) |
+| `related.getRefTopicLinks` | `GET /api/ref-topic-links/{tref}` | Ref-Topic-Links | `GetRefTopicLinksData` | `GetRefTopicLinksResponses` | `GetRefTopicLinksErrors` | `validateGetRefTopicLinks200` (200)<br>`validateGetRefTopicLinks403` (403) |
+| `related.getLinkSummary` | `GET /api/link-summary/{ref}` | — | `GetLinkSummaryData` | `GetLinkSummaryResponses` | `GetLinkSummaryErrors` | `validateGetLinkSummary200` (200)<br>`validateGetLinkSummary403` (403) |
 
 ### `calendars`
 
 | Function | Request | Summary | Options type | Responses type | Errors type | Validators |
 | --- | --- | --- | --- | --- | --- | --- |
-| `calendars.getCalendars` | `GET /api/calendars` | Calendars | `GetCalendarsData` | `GetCalendarsResponses` | — | `validateGetCalendars200` (200) |
-| `calendars.getNextRead` | `GET /api/calendars/next-read/{parasha}` | Next Read | `GetNextReadData` | `GetNextReadResponses` | — | `validateGetNextRead200` (200) |
-| `calendars.getAliyotByParasha` | `GET /api/sheets/{parasha}/get_aliyot` | — | `GetAliyotByParashaData` | `GetAliyotByParashaResponses` | — | `validateGetAliyotByParasha200` (200) |
-| `calendars.getCalendarParashaTopic` | `GET /api/calendars/topics/parasha` | — | `GetCalendarParashaTopicData` | `GetCalendarParashaTopicResponses` | — | `validateGetCalendarParashaTopic200` (200) |
-| `calendars.getCalendarHolidayTopic` | `GET /api/calendars/topics/holiday` | — | `GetCalendarHolidayTopicData` | `GetCalendarHolidayTopicResponses` | — | `validateGetCalendarHolidayTopic200` (200) |
+| `calendars.getCalendars` | `GET /api/calendars` | Calendars | `GetCalendarsData` | `GetCalendarsResponses` | `GetCalendarsErrors` | `validateGetCalendars200` (200)<br>`validateGetCalendars403` (403) |
+| `calendars.getNextRead` | `GET /api/calendars/next-read/{parasha}` | Next Read | `GetNextReadData` | `GetNextReadResponses` | `GetNextReadErrors` | `validateGetNextRead200` (200)<br>`validateGetNextRead403` (403) |
+| `calendars.getAliyotByParasha` | `GET /api/sheets/{parasha}/get_aliyot` | — | `GetAliyotByParashaData` | `GetAliyotByParashaResponses` | `GetAliyotByParashaErrors` | `validateGetAliyotByParasha200` (200)<br>`validateGetAliyotByParasha403` (403) |
+| `calendars.getCalendarParashaTopic` | `GET /api/calendars/topics/parasha` | — | `GetCalendarParashaTopicData` | `GetCalendarParashaTopicResponses` | `GetCalendarParashaTopicErrors` | `validateGetCalendarParashaTopic200` (200)<br>`validateGetCalendarParashaTopic403` (403) |
+| `calendars.getCalendarHolidayTopic` | `GET /api/calendars/topics/holiday` | — | `GetCalendarHolidayTopicData` | `GetCalendarHolidayTopicResponses` | `GetCalendarHolidayTopicErrors` | `validateGetCalendarHolidayTopic200` (200)<br>`validateGetCalendarHolidayTopic403` (403) |
 
 ### `lexicon`
 
 | Function | Request | Summary | Options type | Responses type | Errors type | Validators |
 | --- | --- | --- | --- | --- | --- | --- |
-| `lexicon.getWords` | `GET /api/words/{word}` | Lexicon | `GetWordsData` | `GetWordsResponses` | — | `validateGetWords200` (200) |
-| `lexicon.getLexiconEntry` | `GET /api/lexicon-entry/{lexicon}/{headword}` | Get a lexicon entry | `GetLexiconEntryData` | `GetLexiconEntryResponses` | `GetLexiconEntryErrors` | `validateGetLexiconEntry200` (200)<br>`validateGetLexiconEntry404` (404)<br>`validateGetLexiconEntry409` (409) |
-| `lexicon.getWordsCompletion` | `GET /api/words/completion/{word}/{lexicon}` | Word Completion | `GetWordsCompletionData` | `GetWordsCompletionResponses` | — | `validateGetWordsCompletion200` (200) |
+| `lexicon.getWords` | `GET /api/words/{word}` | Lexicon | `GetWordsData` | `GetWordsResponses` | `GetWordsErrors` | `validateGetWords200` (200)<br>`validateGetWords403` (403) |
+| `lexicon.getLexiconEntry` | `GET /api/lexicon-entry/{lexicon}/{headword}` | Get a lexicon entry | `GetLexiconEntryData` | `GetLexiconEntryResponses` | `GetLexiconEntryErrors` | `validateGetLexiconEntry200` (200)<br>`validateGetLexiconEntry403` (403)<br>`validateGetLexiconEntry404` (404)<br>`validateGetLexiconEntry409` (409) |
+| `lexicon.getWordsCompletion` | `GET /api/words/completion/{word}/{lexicon}` | Word Completion | `GetWordsCompletionData` | `GetWordsCompletionResponses` | `GetWordsCompletionErrors` | `validateGetWordsCompletion200` (200)<br>`validateGetWordsCompletion403` (403) |
 
 ### `topic`
 
 | Function | Request | Summary | Options type | Responses type | Errors type | Validators |
 | --- | --- | --- | --- | --- | --- | --- |
-| `topic.getV2Topics` | `GET /api/v2/topics/{topic_slug}` | Topic (v2) | `GetV2TopicsData` | `GetV2TopicsResponses` | — | `validateGetV2Topics200` (200) |
-| `topic.getTopicSlug` | `GET /api/topics/{topic_slug}` | Topic (v1) | `GetTopicSlugData` | `GetTopicSlugResponses` | — | `validateGetTopicSlug200` (200) |
-| `topic.getAllTopics` | `GET /api/topics` | All Topics | `GetAllTopicsData` | `GetAllTopicsResponses` | — | `validateGetAllTopics200` (200) |
-| `topic.getTopicsGraph` | `GET /api/topics-graph/{topic_slug}` | Topic Graph | `GetTopicsGraphData` | `GetTopicsGraphResponses` | — | `validateGetTopicsGraph200` (200) |
-| `topic.getRecommendTopics` | `GET /api/recommend/topics/{ref_list}` | Recommended Topics | `GetRecommendTopicsData` | `GetRecommendTopicsResponses` | — | `validateGetRecommendTopics200` (200) |
-| `topic.getRandomByTopic` | `GET /api/texts/random-by-topic` | Random By Topic | `GetRandomByTopicData` | `GetRandomByTopicResponses` | — | `validateGetRandomByTopic200` (200) |
+| `topic.getV2Topics` | `GET /api/v2/topics/{topic_slug}` | Topic (v2) | `GetV2TopicsData` | `GetV2TopicsResponses` | `GetV2TopicsErrors` | `validateGetV2Topics200` (200)<br>`validateGetV2Topics403` (403) |
+| `topic.getTopicSlug` | `GET /api/topics/{topic_slug}` | Topic (v1) | `GetTopicSlugData` | `GetTopicSlugResponses` | `GetTopicSlugErrors` | `validateGetTopicSlug200` (200)<br>`validateGetTopicSlug403` (403) |
+| `topic.getAllTopics` | `GET /api/topics` | All Topics | `GetAllTopicsData` | `GetAllTopicsResponses` | `GetAllTopicsErrors` | `validateGetAllTopics200` (200)<br>`validateGetAllTopics403` (403) |
+| `topic.getTopicsGraph` | `GET /api/topics-graph/{topic_slug}` | Topic Graph | `GetTopicsGraphData` | `GetTopicsGraphResponses` | `GetTopicsGraphErrors` | `validateGetTopicsGraph200` (200)<br>`validateGetTopicsGraph403` (403) |
+| `topic.getRecommendTopics` | `GET /api/recommend/topics/{ref_list}` | Recommended Topics | `GetRecommendTopicsData` | `GetRecommendTopicsResponses` | `GetRecommendTopicsErrors` | `validateGetRecommendTopics200` (200)<br>`validateGetRecommendTopics403` (403) |
+| `topic.getRandomByTopic` | `GET /api/texts/random-by-topic` | Random By Topic | `GetRandomByTopicData` | `GetRandomByTopicResponses` | `GetRandomByTopicErrors` | `validateGetRandomByTopic200` (200)<br>`validateGetRandomByTopic403` (403) |
 
 ### `term`
 
 | Function | Request | Summary | Options type | Responses type | Errors type | Validators |
 | --- | --- | --- | --- | --- | --- | --- |
-| `term.getTerms` | `GET /api/terms/{name}` | Terms | `GetTermsData` | `GetTermsResponses` | — | `validateGetTerms200` (200) |
-| `term.getName` | `GET /api/name/{name}` | Name | `GetNameData` | `GetNameResponses` | — | `validateGetName200` (200) |
+| `term.getTerms` | `GET /api/terms/{name}` | Terms | `GetTermsData` | `GetTermsResponses` | `GetTermsErrors` | `validateGetTerms200` (200)<br>`validateGetTerms403` (403) |
+| `term.getName` | `GET /api/name/{name}` | Name | `GetNameData` | `GetNameResponses` | `GetNameErrors` | `validateGetName200` (200)<br>`validateGetName403` (403) |
 
 ### `sheets`
 
 | Function | Request | Summary | Options type | Responses type | Errors type | Validators |
 | --- | --- | --- | --- | --- | --- | --- |
-| `sheets.getSheet` | `GET /api/sheets/{sheet_id}` | — | `GetSheetData` | `GetSheetResponses` | — | `validateGetSheet200` (200) |
-| `sheets.getSheetsTrendingTags` | `GET /api/sheets/trending-tags` | — | `GetSheetsTrendingTagsData` | `GetSheetsTrendingTagsResponses` | — | `validateGetSheetsTrendingTags200` (200) |
-| `sheets.getSheetModified` | `GET /api/sheets/modified/{sheet_id}/{timestamp}` | — | `GetSheetModifiedData` | `GetSheetModifiedResponses` | — | `validateGetSheetModified200` (200) |
-| `sheets.getUserSheets` | `GET /api/sheets/user/{user_id}` | — | `GetUserSheetsData` | `GetUserSheetsResponses` | — | `validateGetUserSheets200` (200) |
-| `sheets.getUserSheetsPaginated` | `GET /api/sheets/user/{user_id}/{sort_by}/{limiter}/{offset}` | — | `GetUserSheetsPaginatedData` | `GetUserSheetsPaginatedResponses` | — | `validateGetUserSheetsPaginated200` (200) |
-| `sheets.getSheetsBulk` | `GET /api/v2/sheets/bulk/{sheet_id_list}` | — | `GetSheetsBulkData` | `GetSheetsBulkResponses` | — | `validateGetSheetsBulk200` (200) |
-| `sheets.getSheetsTagList` | `GET /api/sheets/tag-list` | — | `GetSheetsTagListData` | `GetSheetsTagListResponses` | — | `validateGetSheetsTagList200` (200) |
-| `sheets.getSheetsTagListSorted` | `GET /api/sheets/tag-list/{sort_by}` | — | `GetSheetsTagListSortedData` | `GetSheetsTagListSortedResponses` | — | `validateGetSheetsTagListSorted200` (200) |
-| `sheets.getUserSheetTags` | `GET /api/sheets/tag-list/user/{user_id}` | — | `GetUserSheetTagsData` | `GetUserSheetTagsResponses` | — | `validateGetUserSheetTags200` (200) |
-| `sheets.getSheetsByRef` | `GET /api/sheets/ref/{ref}` | — | `GetSheetsByRefData` | `GetSheetsByRefResponses` | — | `validateGetSheetsByRef200` (200) |
-| `sheets.getAllSheets` | `GET /api/sheets/all-sheets/{limiter}/{offset}` | — | `GetAllSheetsData` | `GetAllSheetsResponses` | — | `validateGetAllSheets200` (200) |
+| `sheets.getSheet` | `GET /api/sheets/{sheet_id}` | — | `GetSheetData` | `GetSheetResponses` | `GetSheetErrors` | `validateGetSheet200` (200)<br>`validateGetSheet403` (403) |
+| `sheets.getSheetsTrendingTags` | `GET /api/sheets/trending-tags` | — | `GetSheetsTrendingTagsData` | `GetSheetsTrendingTagsResponses` | `GetSheetsTrendingTagsErrors` | `validateGetSheetsTrendingTags200` (200)<br>`validateGetSheetsTrendingTags403` (403) |
+| `sheets.getSheetModified` | `GET /api/sheets/modified/{sheet_id}/{timestamp}` | — | `GetSheetModifiedData` | `GetSheetModifiedResponses` | `GetSheetModifiedErrors` | `validateGetSheetModified200` (200)<br>`validateGetSheetModified403` (403) |
+| `sheets.getUserSheets` | `GET /api/sheets/user/{user_id}` | — | `GetUserSheetsData` | `GetUserSheetsResponses` | `GetUserSheetsErrors` | `validateGetUserSheets200` (200)<br>`validateGetUserSheets403` (403) |
+| `sheets.getUserSheetsPaginated` | `GET /api/sheets/user/{user_id}/{sort_by}/{limiter}/{offset}` | — | `GetUserSheetsPaginatedData` | `GetUserSheetsPaginatedResponses` | `GetUserSheetsPaginatedErrors` | `validateGetUserSheetsPaginated200` (200)<br>`validateGetUserSheetsPaginated403` (403) |
+| `sheets.getSheetsBulk` | `GET /api/v2/sheets/bulk/{sheet_id_list}` | — | `GetSheetsBulkData` | `GetSheetsBulkResponses` | `GetSheetsBulkErrors` | `validateGetSheetsBulk200` (200)<br>`validateGetSheetsBulk403` (403) |
+| `sheets.getSheetsTagList` | `GET /api/sheets/tag-list` | — | `GetSheetsTagListData` | `GetSheetsTagListResponses` | `GetSheetsTagListErrors` | `validateGetSheetsTagList200` (200)<br>`validateGetSheetsTagList403` (403) |
+| `sheets.getSheetsTagListSorted` | `GET /api/sheets/tag-list/{sort_by}` | — | `GetSheetsTagListSortedData` | `GetSheetsTagListSortedResponses` | `GetSheetsTagListSortedErrors` | `validateGetSheetsTagListSorted200` (200)<br>`validateGetSheetsTagListSorted403` (403) |
+| `sheets.getUserSheetTags` | `GET /api/sheets/tag-list/user/{user_id}` | — | `GetUserSheetTagsData` | `GetUserSheetTagsResponses` | `GetUserSheetTagsErrors` | `validateGetUserSheetTags200` (200)<br>`validateGetUserSheetTags403` (403) |
+| `sheets.getSheetsByRef` | `GET /api/sheets/ref/{ref}` | — | `GetSheetsByRefData` | `GetSheetsByRefResponses` | `GetSheetsByRefErrors` | `validateGetSheetsByRef200` (200)<br>`validateGetSheetsByRef403` (403) |
+| `sheets.getAllSheets` | `GET /api/sheets/all-sheets/{limiter}/{offset}` | — | `GetAllSheetsData` | `GetAllSheetsResponses` | `GetAllSheetsErrors` | `validateGetAllSheets200` (200)<br>`validateGetAllSheets403` (403) |
 
 ### `collections`
 
 | Function | Request | Summary | Options type | Responses type | Errors type | Validators |
 | --- | --- | --- | --- | --- | --- | --- |
-| `collections.getCollections` | `GET /api/collections` | — | `GetCollectionsData` | `GetCollectionsResponses` | — | `validateGetCollections200` (200) |
-| `collections.getCollection` | `GET /api/collections/{slug}` | — | `GetCollectionData` | `GetCollectionResponses` | — | `validateGetCollection200` (200) |
-| `collections.getUserCollections` | `GET /api/collections/user-collections/{user_id}` | — | `GetUserCollectionsData` | `GetUserCollectionsResponses` | — | `validateGetUserCollections200` (200) |
+| `collections.getCollections` | `GET /api/collections` | — | `GetCollectionsData` | `GetCollectionsResponses` | `GetCollectionsErrors` | `validateGetCollections200` (200)<br>`validateGetCollections403` (403) |
+| `collections.getCollection` | `GET /api/collections/{slug}` | — | `GetCollectionData` | `GetCollectionResponses` | `GetCollectionErrors` | `validateGetCollection200` (200)<br>`validateGetCollection403` (403) |
+| `collections.getUserCollections` | `GET /api/collections/user-collections/{user_id}` | — | `GetUserCollectionsData` | `GetUserCollectionsResponses` | `GetUserCollectionsErrors` | `validateGetUserCollections200` (200)<br>`validateGetUserCollections403` (403) |
 
 ### `misc`
 
 | Function | Request | Summary | Options type | Responses type | Errors type | Validators |
 | --- | --- | --- | --- | --- | --- | --- |
-| `misc.postFindRefs` | `POST /api/find-refs` | Find Refs | `PostFindRefsData` | `PostFindRefsResponses` | — | `validatePostFindRefs202` (202) |
-| `misc.postSearchWrapper` | `POST /api/search-wrapper` | Search | `PostSearchWrapperData` | `PostSearchWrapperResponses` | — | `validatePostSearchWrapper200` (200) |
-| `misc.getImgGen` | `GET /api/img-gen/{tref}` | Social Media Image | `GetImgGenData` | `GetImgGenResponses` | — | 200: binary body (image/png), no validator |
-| `misc.getCategory` | `GET /api/category/{category_path}` | Category | `GetCategoryData` | `GetCategoryResponses` | — | `validateGetCategory200` (200) |
-| `misc.getProfile` | `GET /api/profile/{slug}` | — | `GetProfileData` | `GetProfileResponses` | — | `validateGetProfile200` (200) |
-| `misc.getAsyncTaskStatus` | `GET /api/async/{task_id}` | Get Async Task Status | `GetAsyncTaskStatusData` | `GetAsyncTaskStatusResponses` | `GetAsyncTaskStatusErrors` | `validateGetAsyncTaskStatus200` (200)<br>`validateGetAsyncTaskStatus202` (202)<br>`validateGetAsyncTaskStatus500` (500) |
+| `misc.postFindRefs` | `POST /api/find-refs` | Find Refs | `PostFindRefsData` | `PostFindRefsResponses` | `PostFindRefsErrors` | `validatePostFindRefs202` (202)<br>`validatePostFindRefs403` (403) |
+| `misc.postSearchWrapper` | `POST /api/search-wrapper` | Search | `PostSearchWrapperData` | `PostSearchWrapperResponses` | `PostSearchWrapperErrors` | `validatePostSearchWrapper200` (200)<br>`validatePostSearchWrapper403` (403) |
+| `misc.getImgGen` | `GET /api/img-gen/{tref}` | Social Media Image | `GetImgGenData` | `GetImgGenResponses` | `GetImgGenErrors` | `validateGetImgGen403` (403)<br>200: binary body (image/png), no validator |
+| `misc.getCategory` | `GET /api/category/{category_path}` | Category | `GetCategoryData` | `GetCategoryResponses` | `GetCategoryErrors` | `validateGetCategory200` (200)<br>`validateGetCategory403` (403) |
+| `misc.getProfile` | `GET /api/profile/{slug}` | — | `GetProfileData` | `GetProfileResponses` | `GetProfileErrors` | `validateGetProfile200` (200)<br>`validateGetProfile403` (403) |
+| `misc.getAsyncTaskStatus` | `GET /api/async/{task_id}` | Get Async Task Status | `GetAsyncTaskStatusData` | `GetAsyncTaskStatusResponses` | `GetAsyncTaskStatusErrors` | `validateGetAsyncTaskStatus200` (200)<br>`validateGetAsyncTaskStatus202` (202)<br>`validateGetAsyncTaskStatus403` (403)<br>`validateGetAsyncTaskStatus500` (500) |
 
 ### `ref`
 
 | Function | Request | Summary | Options type | Responses type | Errors type | Validators |
 | --- | --- | --- | --- | --- | --- | --- |
-| `ref.getRef` | `GET /api/ref/{tref}` | Ref | `GetRefData` | `GetRefResponses` | `GetRefErrors` | `validateGetRef200` (200)<br>`validateGetRef404` (404) |
+| `ref.getRef` | `GET /api/ref/{tref}` | Ref | `GetRefData` | `GetRefResponses` | `GetRefErrors` | `validateGetRef200` (200)<br>`validateGetRef403` (403)<br>`validateGetRef404` (404) |
+
+### `ai`
+
+| Function | Request | Summary | Options type | Responses type | Errors type | Validators |
+| --- | --- | --- | --- | --- | --- | --- |
+| `ai.postKnnSearch` | `POST /api/knn-search` | Semantic Search (API key required) | `PostKnnSearchData` | `PostKnnSearchResponses` | `PostKnnSearchErrors` | `validatePostKnnSearch200` (200)<br>`validatePostKnnSearch400` (400)<br>`validatePostKnnSearch401` (401)<br>`validatePostKnnSearch403` (403)<br>`validatePostKnnSearch429` (429)<br>`validatePostKnnSearch502` (502)<br>`validatePostKnnSearch503` (503) |
 
 ## Generated types, schemas and validators
 

@@ -152,3 +152,32 @@ test("network failures do not retry after reconnect", async () => {
   await settle();
   expect(linksFetch).toHaveBeenCalledTimes(1);
 });
+
+test("a client links 403 publishes an error with its HTTP status", async () => {
+  const errors = vi.fn();
+  const connections = new SefariaConnectionsPanel();
+  connections.addEventListener("sefaria-connections-panel-error", errors);
+  connections.sref = "Micah 6:8";
+  connections.source = {
+    kind: "client",
+    client: createSefariaClient({
+      cache: false,
+      fetch: async () =>
+        jsonResponse(
+          {
+            error: "This key only accepts requests from its registered domain.",
+            code: "origin_not_allowed",
+            help: "https://developers.sefaria.org/docs/how-to-get-and-use-a-sefaria-api-key#origin_not_allowed",
+          },
+          403,
+        ),
+    }),
+  };
+  document.body.append(connections);
+
+  await vi.waitFor(() => {
+    expect(errors).toHaveBeenCalledTimes(1);
+  });
+  expect(errors.mock.calls[0]?.[0].detail.error.message).toMatch(/\b403\b/);
+  expect(connections.status).toBe("error");
+});

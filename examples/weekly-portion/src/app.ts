@@ -32,6 +32,10 @@ export async function showWeeklyPortion({
       diaspora: diaspora ? "1" : "0",
     },
   });
+  if (result.error !== undefined) {
+    status.textContent = `Sefaria's calendar returned an error (HTTP ${result.response.status}): ${result.error.error}`;
+    return undefined;
+  }
   const portion = result.data?.calendar_items?.find(
     (item) => item.title?.en === PORTION_TITLE,
   );

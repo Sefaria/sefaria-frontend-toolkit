@@ -11,6 +11,7 @@ export {
 } from "./contract-error.js";
 export type { Options } from "./generated/sdk.gen.js";
 export {
+  ai,
   calendars,
   collections,
   index,

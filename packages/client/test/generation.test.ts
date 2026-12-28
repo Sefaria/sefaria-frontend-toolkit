@@ -98,6 +98,39 @@ function mutateGuardedTarget(document: JsonObject, target: string): void {
   (parent as Record<string, unknown>)[key] = "__unexpected__";
 }
 
+function loadGeneratedResponseContracts(
+  generated: ReadonlyMap<string, string>,
+): readonly {
+  readonly operationId: string;
+  readonly status: number;
+  readonly schema?: ZodType;
+}[] {
+  const load = (path: string, moduleRequire: (id: string) => unknown) => {
+    const moduleSource = generated.get(path);
+    if (moduleSource === undefined) {
+      throw new Error(`Missing generated module ${path}.`);
+    }
+    const compiled = ts.transpileModule(moduleSource, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText;
+    const moduleExports: Record<string, unknown> = {};
+    new Function("require", "exports", compiled)(moduleRequire, moduleExports);
+    return moduleExports;
+  };
+  const schemas = load("src/generated/zod.gen.ts", require);
+  const registry = load("src/generated/response-contracts.gen.ts", (id) =>
+    id === "./zod.gen.js" ? schemas : require(id),
+  );
+  return registry.responseContracts as readonly {
+    readonly operationId: string;
+    readonly status: number;
+    readonly schema?: ZodType;
+  }[];
+}
+
 async function snapshotRefreshOutputs(
   root: string,
 ): Promise<readonly (readonly [string, string])[]> {
@@ -192,31 +225,23 @@ describe("OpenAPI generation", () => {
       bytes,
       overlay,
     );
-    const zodSource = generated.get("src/generated/zod.gen.ts");
-    expect(zodSource).toBeDefined();
-    const compiled = ts.transpileModule(zodSource!, {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        target: ts.ScriptTarget.ES2022,
-      },
-    }).outputText;
-    const schemas: Record<string, ZodType> = {};
-    new Function("require", "exports", compiled)(require, schemas);
-    const missing = schemas.zGetWordsResponse404!;
-    const duplicate = schemas.zGetWordsResponse409!;
+    const contracts = loadGeneratedResponseContracts(generated);
+    const schemaFor = (status: number): ZodType => {
+      const matches = contracts.filter(
+        (entry) => entry.operationId === "get-words" && entry.status === status,
+      );
+      expect(matches).toHaveLength(1);
+      expect(matches[0]?.schema).toBeDefined();
+      return matches[0]!.schema!;
+    };
+    const missing = schemaFor(404);
+    const duplicate = schemaFor(409);
     expect(missing.safeParse({ missing: "headword" }).success).toBe(true);
     expect(duplicate.safeParse({ matches: 2 }).success).toBe(true);
     expect(missing.safeParse({ matches: 2 }).success).toBe(false);
     expect(duplicate.safeParse({ missing: "headword" }).success).toBe(false);
     expect(missing.safeParse({ missing: 2 }).success).toBe(false);
     expect(duplicate.safeParse({ matches: "2" }).success).toBe(false);
-    const contracts = generated.get("src/generated/response-contracts.gen.ts");
-    expect(contracts).toMatch(
-      /status: 404,[\s\S]*?schema: zGetWordsResponse404/,
-    );
-    expect(contracts).toMatch(
-      /status: 409,[\s\S]*?schema: zGetWordsResponse409/,
-    );
   }, 15_000);
 
   it("rejects a generated inline response component name collision", async () => {
@@ -229,7 +254,34 @@ describe("OpenAPI generation", () => {
     await expect(
       generateArtifacts({ ...source, sha256: sha256(bytes) }, bytes, overlay),
     ).rejects.toThrow(
-      "Generated response schema component collision: GetLexiconEntryResponse404.",
+      "Generated response schema component collision: GetLexiconEntryResponse404",
+    );
+  });
+
+  it("rejects a generated inline response component that collides only after validator export normalization", async () => {
+    const document = JSON.parse(
+      new TextDecoder().decode(upstream),
+    ) as JsonObject;
+    const schemas = (document.components as JsonObject).schemas as JsonObject;
+    schemas.getLexiconEntryResponse404 = { type: "integer" };
+    const responses = (
+      (document.paths as JsonObject)[
+        "/api/lexicon-entry/{lexicon}/{headword}"
+      ] as JsonObject
+    ).get as JsonObject;
+    (responses.responses as JsonObject)["409"] = {
+      description: "Lower-camel component alias regression",
+      content: {
+        "application/json": {
+          schema: { $ref: "#/components/schemas/getLexiconEntryResponse404" },
+        },
+      },
+    };
+    const bytes = JSON.stringify(document);
+    await expect(
+      generateArtifacts({ ...source, sha256: sha256(bytes) }, bytes, overlay),
+    ).rejects.toThrow(
+      "Generated response schema component collision: GetLexiconEntryResponse404 and getLexiconEntryResponse404 both export zGetLexiconEntryResponse404.",
     );
   });
 
@@ -239,7 +291,7 @@ describe("OpenAPI generation", () => {
       "/api/lexicon-entry/{lexicon}/{headword}"
     ];
     expect(() => extractApiDocument(document)).toThrow(
-      "Expected 61 generated OpenAPI operations, received 60.",
+      "Expected 62 generated OpenAPI operations, received 61.",
     );
   });
 
@@ -436,8 +488,8 @@ describe("OpenAPI generation", () => {
     const operations = collectApiOperations(core);
     const namespaces = collectNamespaceOperations(operations);
 
-    expect(operations).toHaveLength(61);
-    expect(Object.keys(core.paths as object)).toHaveLength(61);
+    expect(operations).toHaveLength(62);
+    expect(Object.keys(core.paths as object)).toHaveLength(62);
     expect(Object.keys(namespaces)).toEqual([
       "text",
       "index",
@@ -450,10 +502,80 @@ describe("OpenAPI generation", () => {
       "collections",
       "misc",
       "ref",
+      "ai",
     ]);
     expect(Object.values(namespaces).map((items) => items.length)).toEqual([
-      9, 10, 5, 5, 3, 6, 2, 11, 3, 6, 1,
+      9, 10, 5, 5, 3, 6, 2, 11, 3, 6, 1, 1,
     ]);
+    expect(namespaces.ai.map(({ operationId }) => operationId)).toEqual([
+      "post-knn-search",
+    ]);
+  });
+
+  it("leaves the documented key header to the client instead of per-operation auth", () => {
+    const sdk = artifacts.get("src/generated/sdk.gen.ts") ?? "";
+    const scheme = (
+      (core.components as JsonObject).securitySchemes as JsonObject
+    ).ApiKeyAuth as JsonObject;
+
+    expect(scheme).toMatchObject({
+      type: "apiKey",
+      in: "header",
+      name: "x-api-key",
+    });
+    expect(sdk).not.toMatch(/security:/);
+  });
+
+  it("selects shared API-key error validators through response references", () => {
+    const contracts = artifacts.get("src/generated/response-contracts.gen.ts");
+    const sharedReferences = Object.values(core.paths as JsonObject)
+      .flatMap((pathItem) =>
+        ["get", "post"].map(
+          (method) =>
+            (pathItem as JsonObject)[method] as JsonObject | undefined,
+        ),
+      )
+      .filter(
+        (operation) =>
+          (
+            (operation?.responses as JsonObject | undefined)?.["403"] as
+              JsonObject | undefined
+          )?.$ref === "#/components/responses/ApiKeyOriginNotAllowed",
+      );
+
+    expect(sharedReferences).toHaveLength(61);
+    expect(contracts?.match(/schema: zApiKeyError,/g)).toHaveLength(61);
+    expect(contracts).toMatch(
+      /path: "\/api\/img-gen\/\{tref\}",\s*status: 403,\s*contentTypes: \["application\/json"\],\s*schemaPath:\s*"\/components\/responses\/ApiKeyOriginNotAllowed\/content\/application~1json\/schema",\s*bodyType: "json",\s*validatorName: "validateGetImgGen403",\s*schema: zApiKeyError,/,
+    );
+  });
+
+  it("copies each semantic-search error schema to its own validator component", () => {
+    const operation = (
+      (core.paths as JsonObject)["/api/knn-search"] as JsonObject
+    ).post as JsonObject;
+    const responses = operation.responses as JsonObject;
+    const contracts = artifacts.get("src/generated/response-contracts.gen.ts");
+
+    expect(operation.security).toEqual([{ ApiKeyAuth: [] }]);
+    expect(Object.keys(responses)).toEqual([
+      "200",
+      "400",
+      "401",
+      "403",
+      "429",
+      "502",
+      "503",
+    ]);
+    for (const status of ["400", "401", "403", "429", "502", "503"]) {
+      const schema = (
+        ((responses[status] as JsonObject).content as JsonObject)[
+          "application/json"
+        ] as JsonObject
+      ).schema as JsonObject;
+      expect(contracts).toContain(`schema: zPostKnnSearchResponse${status},`);
+      expect(schema).not.toHaveProperty("$ref");
+    }
   });
 
   it("fails when a retained schema has an unresolved reference", () => {
@@ -532,9 +654,9 @@ describe("OpenAPI generation", () => {
   it("uses the exact pinned upstream checksum", () => {
     expect(sha256(upstream)).toBe(source.sha256);
     expect(source).toMatchObject({
-      commit: "26503349c8c5d54567fb53c52619ebcca225c484",
+      commit: "b61a00d2ae715eeecb68d316d48be0c761f656e6",
       sha256:
-        "ae477027ea7d147ed5149687d49b1e11d724a73d286833f6bde40abd0f4f803d",
+        "07594269625c84135a559dbfa2b5cee4a0bf1c940dee54aa7ff77668015ce622",
     });
   });
 
@@ -692,6 +814,51 @@ describe("reviewed Core corrections", () => {
     return core;
   }
 
+  it("lets null match at most one branch of every oneOf", () => {
+    const schemas = (core.components as JsonObject).schemas as JsonObject;
+    const schemaPrefix = "#/components/schemas/";
+    const acceptsNull = (branch: JsonObject): boolean => {
+      const target =
+        typeof branch.$ref === "string" && branch.$ref.startsWith(schemaPrefix)
+          ? (schemas[branch.$ref.slice(schemaPrefix.length)] as JsonObject)
+          : branch;
+      return target.nullable === true;
+    };
+    const ambiguous: string[] = [];
+    const visit = (value: unknown, path: string): void => {
+      if (Array.isArray(value)) {
+        value.forEach((item, index) => visit(item, `${path}/${index}`));
+        return;
+      }
+      if (value === null || typeof value !== "object") {
+        return;
+      }
+      const record = value as JsonObject;
+      if (
+        Array.isArray(record.oneOf) &&
+        (record.oneOf as JsonObject[]).filter(acceptsNull).length > 1
+      ) {
+        ambiguous.push(path);
+      }
+      for (const [key, child] of Object.entries(record)) {
+        visit(child, `${path}/${key}`);
+      }
+    };
+
+    visit(core, "");
+
+    expect(ambiguous).toEqual([]);
+  });
+
+  it("generates no union branch that accepts any value", () => {
+    const zod = artifacts.get("src/generated/zod.gen.ts") ?? "";
+    const anyValueBranches = [
+      ...zod.matchAll(/(?:\[|, |^ +)z\.unknown\(\)(?=,|\])/gm),
+    ].map(({ index }) => zod.slice(0, index).split("\n").length);
+
+    expect(anyValueBranches).toEqual([]);
+  });
+
   it("renames the versions route parameter and JSON content type", () => {
     const core = correctedCore();
     const versions = (core.paths as JsonObject)[
@@ -749,9 +916,13 @@ describe("reviewed Core corrections", () => {
       { type: "integer" },
       { type: "string" },
     ]);
-    expect(properties.via).toMatchObject({
-      type: "integer",
-      nullable: true,
+    expect(properties.via).toEqual({
+      description: expect.any(String),
+      oneOf: [
+        { type: "integer" },
+        { type: "string" },
+        { type: "string", nullable: true, enum: [null] },
+      ],
     });
     expect(properties.options).toMatchObject({
       nullable: true,
@@ -773,6 +944,40 @@ describe("reviewed Core corrections", () => {
     expect(items.published).not.toHaveProperty("format");
   });
 
+  it("requires related links and sheets and reuses the corrected link objects", () => {
+    const core = correctedCore();
+    const schemas = (core.components as JsonObject).schemas as JsonObject;
+    const response = (
+      (
+        ((core.paths as JsonObject)["/api/related/{tref}"] as JsonObject)
+          .get as JsonObject
+      ).responses as JsonObject
+    )["200"] as JsonObject;
+    const related = schemas.RelatedJSON as JsonObject;
+    const properties = related.properties as JsonObject;
+
+    expect(
+      ((response.content as JsonObject)["application/json"] as JsonObject)
+        .schema,
+    ).toEqual({ $ref: "#/components/schemas/CoreRelatedResponse" });
+    expect(schemas.CoreRelatedResponse).toEqual({
+      oneOf: [
+        { $ref: "#/components/schemas/RelatedJSON" },
+        { $ref: "#/components/schemas/CoreErrorResponse" },
+      ],
+    });
+    expect(related.required).toEqual(["links", "sheets"]);
+    expect((properties.links as JsonObject).items).toEqual({
+      oneOf: [
+        { $ref: "#/components/schemas/CoreLinkObject" },
+        { $ref: "#/components/schemas/CoreSheetLinkObject" },
+      ],
+    });
+    expect((properties.sheets as JsonObject).items).toEqual({
+      $ref: "#/components/schemas/SheetsJSON",
+    });
+  });
+
   it("documents v3 repeatable versions, errors, and nullable recursive text values", () => {
     const core = correctedCore();
     const pathItem = (core.paths as JsonObject)[
@@ -782,6 +987,7 @@ describe("reviewed Core corrections", () => {
     expect(Object.keys(operation.responses as object)).toEqual([
       "200",
       "400",
+      "403",
       "404",
     ]);
     expect((pathItem.parameters as JsonObject[])[0]).toMatchObject({
