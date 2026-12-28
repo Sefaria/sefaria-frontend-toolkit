@@ -29,17 +29,7 @@ if (showcaseTests.length !== EXPECTED_PRE_RETIREMENT_SHOWCASE_TEST_COUNT) {
 }
 
 const discovered = new Set(
-  capture("pnpm", [
-    "exec",
-    "vitest",
-    "list",
-    "--filesOnly",
-    "--staticParse",
-    "--project",
-    "unit",
-    "--project",
-    "browser",
-  ])
+  capture("pnpm", ["exec", "vitest", "list", "--filesOnly", "--staticParse"])
     .split(/\r?\n/u)
     .map((line) => line.replace(/^\[[^\]]+\]\s+/u, "").trim())
     .filter(Boolean),

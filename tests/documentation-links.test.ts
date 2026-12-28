@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -32,7 +32,19 @@ const journey = [
 
 describe("GitHub Markdown file and anchor parity", () => {
   it("keeps the maintained learning journey on real repository targets", async () => {
-    expect(await validateMarkdownLinks(root, journey)).toEqual([]);
+    const contributorFiles = (
+      await readdir(path.join(root, "docs", "contributor"), {
+        recursive: true,
+      })
+    )
+      .map((file) => file.replaceAll("\\", "/"))
+      .filter((file) => file.endsWith(".md") && !file.startsWith("archive/"))
+      .map((file) => `docs/contributor/${file}`);
+    expect(
+      await validateMarkdownLinks(root, [
+        ...new Set([...journey, ...contributorFiles]),
+      ]),
+    ).toEqual([]);
   });
 
   it.each([
