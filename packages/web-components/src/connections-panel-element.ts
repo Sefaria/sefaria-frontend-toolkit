@@ -6,10 +6,7 @@ import type { VocalizationMode } from "@sefaria/text-transform";
 import type { SefariaDataSource } from "./data-source.js";
 import { resolveSefariaDataSource } from "./data-source-state.js";
 import { optionalStringConverter } from "./attribute-converters.js";
-import {
-  unrenderedResponseError,
-  validateSuppliedComponentData,
-} from "./component-controller.js";
+import { validateSuppliedComponentData } from "./component-controller.js";
 import { createConnectionsQuery } from "./connections-request.js";
 import { getPreparedState, setPreparedState } from "./prepared-state.js";
 import {
@@ -460,18 +457,9 @@ export class SefariaConnectionsPanel extends SefariaElement {
     if (result.error !== undefined && result.response.status === 400) {
       return { payload: result.error, status: 400 };
     }
-    if (result.error !== undefined) {
-      throw unrenderedResponseError(
-        {
-          method: "GET",
-          path: "/api/links/{tref}",
-          status: result.response.status,
-        },
-        result.error,
-        result.response,
-      );
-    }
-    throw new Error("The links request returned no data or documented error.");
+    throw new Error(
+      `The links request failed with HTTP ${result.response.status}.`,
+    );
   }
 
   async #loadFromDataLoader(
@@ -497,10 +485,7 @@ export class SefariaConnectionsPanel extends SefariaElement {
     request: ConnectionsRequest,
   ): void {
     if (status !== 200 && status !== 400) {
-      throw unrenderedResponseError(
-        { method: "GET", path: "/api/links/{tref}", status },
-        payload,
-      );
+      throw new Error(`Unsupported links response status ${status}.`);
     }
     const validated = validateSuppliedComponentData<CoreLinkResponse>(
       { method: "GET", path: "/api/links/{tref}", status },

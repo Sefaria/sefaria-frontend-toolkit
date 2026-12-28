@@ -4,10 +4,7 @@ import {
   type CoreV3Version,
 } from "@sefaria/api-client";
 import type { SefariaDataSource } from "./data-source.js";
-import {
-  unrenderedResponseError,
-  validateSuppliedComponentData,
-} from "./component-controller.js";
+import { validateSuppliedComponentData } from "./component-controller.js";
 
 /** Normalizes one API language-family preference, not a language list or role. */
 export function normalizeTranslationLanguage(value: string): string {
@@ -169,7 +166,6 @@ export async function acquireSelectedText(
     signal.throwIfAborted();
     let payload: unknown;
     let status: number;
-    let response: Response | undefined;
     if (source.kind === "disabled") {
       throw new Error("Sefaria data loading is disabled.");
     }
@@ -182,7 +178,6 @@ export async function acquireSelectedText(
       });
       payload = result.data ?? result.error;
       status = result.response.status;
-      response = result.response;
     } else {
       if (source.loader.getText === undefined) {
         throw new Error("The selected data source does not support text.");
@@ -213,10 +208,6 @@ export async function acquireSelectedText(
         ),
       };
     }
-    throw unrenderedResponseError(
-      { method: "GET", path: "/api/v3/texts/{tref}", status },
-      payload,
-      response,
-    );
+    throw new Error(`Unsupported text response status ${status}.`);
   }
 }

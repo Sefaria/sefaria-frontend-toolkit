@@ -19,10 +19,8 @@ import {
   type ReaderSourceContent,
 } from "./reader-session.js";
 import type { SourceCardRequest } from "./source-card.js";
-import { SefariaResponseError } from "./data-source.js";
 import {
   createReaderController,
-  createSefariaReaderRecordLoader,
   loadReaderController,
   type ReaderControllerRecordLoader,
   type ReaderControllerError,
@@ -269,60 +267,41 @@ describe("reader controller initialization", () => {
     await expect(aborted).rejects.toMatchObject({ name: "AbortError" });
   });
 
-  it("keeps a source or links 403 as the original failure", async () => {
-    const originNotAllowed = {
-      error: "This key only accepts requests from its registered domain.",
-      code: "origin_not_allowed",
-      help: "https://developers.sefaria.org/docs/how-to-get-and-use-a-sefaria-api-key#origin_not_allowed",
-    };
-    const sourceClient = createSefariaClient({
-      cache: false,
-      fetch: async () => Response.json(originNotAllowed, { status: 403 }),
-    });
-    const rejected = await loadReaderController(
-      { tref: "Micah 6:8" },
-      sourceClient,
-    ).catch((error: unknown) => error);
-    expect(rejected).toMatchObject({
-      name: "ReaderControllerError",
-      code: "source-http",
-    });
-    const cause = (rejected as Error).cause;
-    expect(cause).toBeInstanceOf(SefariaResponseError);
-    expect(cause).toMatchObject({ status: 403, body: originNotAllowed });
+  it("reports the HTTP status of a source or links 403", async () => {
+    const forbidden = () =>
+      Response.json(
+        {
+          error: "This key only accepts requests from its registered domain.",
+          code: "origin_not_allowed",
+          help: "https://developers.sefaria.org/docs/how-to-get-and-use-a-sefaria-api-key#origin_not_allowed",
+        },
+        { status: 403 },
+      );
+    await expect(
+      loadReaderController(
+        { tref: "Micah 6:8" },
+        createSefariaClient({ cache: false, fetch: async () => forbidden() }),
+      ),
+    ).rejects.toThrow(/\b403\b/);
 
     const sourcePayload = sectionSourcePayload("Micah 6");
-    const linksClient = createSefariaClient({
-      cache: false,
-      fetch: async (input) => {
-        const path = new URL(input instanceof Request ? input.url : input)
-          .pathname;
-        return path.startsWith("/api/links/")
-          ? Response.json(originNotAllowed, { status: 403 })
-          : Response.json(sourcePayload);
-      },
-    });
-    const linksFailure = await createSefariaReaderRecordLoader(linksClient)
-      .loadConnections(
-        { tref: "Micah 6:8", withText: true },
-        {},
-        new AbortController().signal,
-      )
-      .catch((error: unknown) => error);
-    expect(linksFailure).toBeInstanceOf(SefariaResponseError);
-    expect(linksFailure).toMatchObject({
-      status: 403,
-      body: originNotAllowed,
-      response: { status: 403 },
-    });
     const controller = await loadReaderController(
       { tref: "Micah 6:8" },
-      linksClient,
+      createSefariaClient({
+        cache: false,
+        fetch: async (input) => {
+          const path = new URL(input instanceof Request ? input.url : input)
+            .pathname;
+          return path.startsWith("/api/links/")
+            ? forbidden()
+            : Response.json(sourcePayload);
+        },
+      }),
     );
     expect(controller.snapshot.reader.connections).toMatchObject({
       state: "unavailable",
       reason: "failed",
-      message: expect.stringContaining("origin_not_allowed"),
+      message: expect.stringMatching(/\b403\b/),
     });
   });
 

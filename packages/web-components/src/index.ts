@@ -4,7 +4,6 @@ export {
 } from "./sefaria-element.js";
 export {
   configureSefariaDataSource,
-  SefariaResponseError,
   type SefariaDataSource,
   type SefariaDataLoader,
   type SefariaDataLoaderResponse,

@@ -92,7 +92,7 @@ Explicit failure, disablement, or an unsupported loader operation never falls th
 
 Detached elements start no source. Disconnection aborts or invalidates active work while retaining committed content. Reconnection resumes only the still-eligible interrupted phase with a new operation identity. Reconnecting unchanged completed content makes zero requests. Ordinary network failure is not retried automatically.
 
-Current validation, projection, source, network, and abort failures become accessible element state and documented component-specific error events. Original causes and structured validation paths remain available where the event contract provides them. A documented error status that the element doesn't render, such as the shared API-key 403, becomes a `SefariaResponseError` carrying the status, the validated body, and the client's original `Response` when there is one. Reader keeps it as the `cause` of its source failure. Superseded work publishes neither success nor failure and produces no unhandled rejection.
+Current validation, projection, source, network, and abort failures become accessible element state and documented component-specific error events. Original causes and structured validation paths remain available where the event contract provides them. Superseded work publishes neither success nor failure and produces no unhandled rejection.
 
 ## Public and private API
 

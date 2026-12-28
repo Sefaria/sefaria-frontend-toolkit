@@ -11,7 +11,6 @@ import { createTextPreview, type TextPreview } from "@sefaria/text-transform";
 import { createConnectionsQuery } from "./connections-request.js";
 import {
   ComponentControllerEngine,
-  unrenderedResponseError,
   validateSuppliedComponentData,
   type ComponentControllerAttempt,
   type ComponentControllerSnapshot,
@@ -394,18 +393,9 @@ async function requestConnectionsResponse(
   if (result.error !== undefined && result.response.status === 400) {
     return { payload: result.error, status: 400 };
   }
-  if (result.error !== undefined) {
-    throw unrenderedResponseError(
-      {
-        method: "GET",
-        path: "/api/links/{tref}",
-        status: result.response.status,
-      },
-      result.error,
-      result.response,
-    );
-  }
-  throw new Error("The links request returned no data or documented error.");
+  throw new Error(
+    `The links request failed with HTTP ${result.response.status}.`,
+  );
 }
 
 function createConnectionsCommit(
