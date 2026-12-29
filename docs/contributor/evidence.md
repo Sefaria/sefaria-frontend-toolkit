@@ -1373,13 +1373,43 @@ No live request was made: the operation requires a key, and the budget branch ne
 
 **Runtime confirmation, December 29, 2026, 07:17 UTC; three requests to `www.sefaria.org`.** The question was again whether `ea37660` had deployed. `GET /api/links/Micah 6:8` with no `with_text` returned 200 with 200 links and no `text` on any of them, matching the new default. `GET /api/links/Micah 6-7?with_text=1` then returned 400 `application/json` with exactly `{"error": "with_text=1 supports refs within one section, …", "ref": "Micah 6-7"}`; that body passes `CoreLinksErrorResponse`, and the same body without `ref` fails it. `GET /api/links/Micah 6?with_text=1` returned 200 with 1,094 links, every one with `text`, so one section is still allowed. This is a dated observation that matches the pinned source; it does not prove which commit is deployed. No more requests were made.
 
-**Observations without a contract change.** Once deployed, the Connections Panel and Reader, which send `with_text=1` unless `withText` is false, will get the documented 400 for a multi-section `sref` such as `Micah 6-7`, not only for a whole book. They already render a links 400 as a documented error. The same upstream range also changes linker reference resolution in `sefaria/model/linker`; `/api/find-refs` is unchanged in the OpenAPI file, and those resolver changes were not reviewed for response shape.
+**Observations without a contract change.** Once deployed, the Connections Panel and Reader, which send `with_text=1` unless `withText` is false, will get the documented 400 for a multi-section `sref` such as `Micah 6-7`, not only for a whole book. They already render a links 400 as a documented error. The same upstream range also changes linker reference resolution in `sefaria/model/linker`; `/api/find-refs` is unchanged in the OpenAPI file. The December 28 review in the open investigation below found no response-shape change.
 
 [r23-openapi]: https://github.com/Sefaria/Sefaria-Project/blob/ea376605e7d9bf636dd76bd0e6a0a952101f2b0c/docs/openAPI.json
 [r23-4299]: https://github.com/Sefaria/Sefaria-Project/commit/7c218f7113ba336947e6c16a65746913097a9742
 [r23-4300]: https://github.com/Sefaria/Sefaria-Project/commit/ea376605e7d9bf636dd76bd0e6a0a952101f2b0c
 [r23-links]: https://github.com/Sefaria/Sefaria-Project/blob/ea376605e7d9bf636dd76bd0e6a0a952101f2b0c/reader/views.py#L2928-L2942
 [r23-links-tests]: https://github.com/Sefaria/Sefaria-Project/blob/ea376605e7d9bf636dd76bd0e6a0a952101f2b0c/reader/tests/links_api_test.py#L17-L61
+
+### Open investigation for drift issue #63 at `ea376605e7d9bf636dd76bd0e6a0a952101f2b0c`
+
+**Investigation only. Agent-prepared, not yet human-reviewed.** This section lists what remains unqualified for [drift issue #63](https://github.com/Sefaria/sefaria-frontend-toolkit/issues/63) after the implementation layers above. It changes no pin, overlay, generated file, or test. Later upstream drift for the same issue adds a dated entry here instead of a new investigation.
+
+**Baseline, December 24, 2026.** `pnpm openapi:drift` reported upstream `master` still at `ea376605e7d9bf636dd76bd0e6a0a952101f2b0c`. The default branch pins `26503349c8c5d54567fb53c52619ebcca225c484` at `6447e83d9c2d883f9d7ea2276c20d5a769453ad6`. The `b61a00d` implementation layer is at `56555c98d653b7a02995a597c84076f6b5a3e086`. The `6005395` and `ea37660` refresh layer is at `3c0e4e97d7101f508a3e464dafee331e198eb63e`.
+
+| Open question | Where recorded | Missing evidence | What would settle it |
+| --- | --- | --- | --- |
+| Strict reference parsing on v3, links, and related | December 20 implementation, "Still open" | The December 17 deployed v3 results contradict the documented 404. The parser paths were not qualified. | Source review of each parser path at a pinned SHA, plus bounded public probes that do not infer which commit is deployed. |
+| Related `guides` field and the signed-in `private=1` branch | December 20 implementation, "Still open" | Neither is modeled. The private branch needs a signed-in request, which must not be probed. | Source review of the handler and upstream tests. |
+| Semantic-search 403, 429, 502, and 503 bodies | December 20 implementation, "Still open" | None was observed. The operation needs a key, and backend failures must not be forced. | Upstream tests or reviewed fixtures for each status. |
+| Shared `ApiKeyError` code list | December 20 implementation, "Still open" | The shared 403 list still admits two codes that the gateway returns only with 401. | A source-reviewed decision on narrowing the shared list, applied through a guarded overlay correction. |
+| Lexicon schemas that don't require emitted fields | December 20 implementation, "Still open" | `{}` satisfies the 200, 404, and 409 schemas, although the source always sets `entry`, `content_attr_names`, or `error`. | A guarded correction backed by the pinned builder and upstream tests. |
+
+**Baseline recheck, December 28, 2026.** `pnpm openapi:drift` again reported upstream `master` at `ea376605e7d9bf636dd76bd0e6a0a952101f2b0c`. The default branch and both implementation layers were at the same commits as on December 24. No live requests were made.
+
+**Settled December 28, 2026: linker resolver changes don't change the `/api/find-refs` response shape.** The [range `6005395…ea37660`][r28-range] changes no file under `sefaria/helper/linker`, including the [response builder][r28-builder]. The builder reads only `is_ambiguous`, `resolved_raw_refs`, `raw_entity.char_indices`, `pretty_text`, and `ref` and emits `startChar`, `endChar`, `text`, `linkFailed`, and `refs`. In [`ref_resolver.py`][r28-resolver], the new `title_prefix_len` attribute is used only by the [shortest-prefix pruner][r28-pruner], and the new resolution paths still return `ResolvedRef` or `AmbiguousResolvedRef`. These changes can alter which references and character spans are found, not the payload fields or their types. The upstream tests added in the range, such as [`ref_resolver_conjunction_test.py`][r28-tests], test resolution results, not the HTTP response. Classification: no client impact.
+
+**Baseline recheck, December 29, 2026.** `pnpm openapi:drift` again reported upstream `master` at `ea376605e7d9bf636dd76bd0e6a0a952101f2b0c`. The default branch was at `cb75bd7d5b86cbf08c81538a7fe3eaca49fd5a74`, still pinning `26503349c8c5d54567fb53c52619ebcca225c484`. The `b61a00d` implementation layer had moved to `c443f8edfd0aeffdd624d11c41520538ad4541cd`, which adds its own 403 component fixes and a merge of `main`; none of those changes touch the client, overlay, or generated files. The `6005395` and `ea37660` refresh layer was rebased onto it unchanged and then gained the December 29 runtime record, ending at `b4dc764f73e9e7964e52b035bfcc43351f694d24`.
+
+**Settled December 29, 2026: the links 400 for text requests wider than one section.** This was the first open question on December 24 and 28. The deployed default now omits `text`, `Micah 6-7` with `with_text=1` returns 400 with both `error` and `ref`, and `Micah 6` with `with_text=1` still returns text. The three requests and the validation result are in the December 23 refresh section above. The refresh layer's `CoreLinksErrorResponse` correction matches this runtime observation and the pinned source.
+
+Union validation errors that name only the root `invalid_union` predate this drift. [Issue #81](https://github.com/Sefaria/sefaria-frontend-toolkit/issues/81) tracks them. Human source acceptance remains open for every implementation layer.
+
+[r28-range]: https://github.com/Sefaria/Sefaria-Project/compare/600539531ebeb0ee6c990c3e8c8025a2de6edeb2...ea376605e7d9bf636dd76bd0e6a0a952101f2b0c
+[r28-builder]: https://github.com/Sefaria/Sefaria-Project/blob/ea376605e7d9bf636dd76bd0e6a0a952101f2b0c/sefaria/helper/linker/linker.py#L247-L281
+[r28-resolver]: https://github.com/Sefaria/Sefaria-Project/blob/ea376605e7d9bf636dd76bd0e6a0a952101f2b0c/sefaria/model/linker/ref_resolver.py#L81-L112
+[r28-pruner]: https://github.com/Sefaria/Sefaria-Project/blob/ea376605e7d9bf636dd76bd0e6a0a952101f2b0c/sefaria/model/linker/ref_resolver.py#L1541-L1560
+[r28-tests]: https://github.com/Sefaria/Sefaria-Project/blob/ea376605e7d9bf636dd76bd0e6a0a952101f2b0c/sefaria/model/linker/tests/ref_resolver_conjunction_test.py
 
 ## Full pinned OpenAPI expansion
 
