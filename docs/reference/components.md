@@ -553,7 +553,7 @@ Loading state: `"empty"`, `"loading"`, `"ready"` or `"error"`.
 
 <ApiEntry id="sefaria-reader-currentEntryId" name="currentEntryId" :fields="[{&quot;label&quot;:&quot;Attribute&quot;,&quot;value&quot;:&quot;None. Set it in JavaScript.&quot;},{&quot;label&quot;:&quot;Type&quot;,&quot;value&quot;:&quot;string | undefined&quot;,&quot;code&quot;:true},{&quot;label&quot;:&quot;Default&quot;,&quot;value&quot;:&quot;—&quot;,&quot;code&quot;:false},{&quot;label&quot;:&quot;Access&quot;,&quot;value&quot;:&quot;Read-only&quot;}]">
 
-The ID of the current history entry.
+The ID of the current visible history entry, when there is one.
 
 </ApiEntry>
 
@@ -593,7 +593,7 @@ It has no `data` property. To give it local data, set `source` to `{ kind: "cust
 
 ### Empty state
 
-A Reader that has never had `sref` is blank. Its status is `empty`. A missing pane shows `Source text is not available for this entry.` or `Connections are not available for this entry.` The Reader reports a passage with no text as a source failure, not as an empty Source Card. A valid links response with no text connections shows the Connections Panel's empty message.
+A Reader without `sref` is blank. A valid empty starting passage shows the Source Card's absence message without requesting connections. Both have status `empty`. A missing pane shows `Source text is not available for this entry.` or `Connections are not available for this entry.` A valid links response with no text connections shows the Connections Panel's empty message.
 
 ### Events
 
@@ -651,9 +651,9 @@ Requests connection previews. The element loads them unless a listener cancels t
 
 </ApiEntry>
 
-<ApiEntry id="event-sefaria-reader-error" name="sefaria-reader-error" :fields="[{&quot;label&quot;:&quot;Detail&quot;,&quot;value&quot;:&quot;error is the original failure. sref is the reference the Reader was loading when the failure happened.&quot;},{&quot;label&quot;:&quot;Cancelable&quot;,&quot;value&quot;:&quot;No&quot;}]">
+<ApiEntry id="event-sefaria-reader-error" name="sefaria-reader-error" :fields="[{&quot;label&quot;:&quot;Detail&quot;,&quot;value&quot;:&quot;SefariaComponentErrorDetail&quot;},{&quot;label&quot;:&quot;Cancelable&quot;,&quot;value&quot;:&quot;No&quot;}]">
 
-Reports a failure while loading the starting text or a text you navigate to, or when loading is disabled.
+Reports a failed text or connections load. See [error event details](/help/troubleshoot-a-page.md#error-event-details).
 
 </ApiEntry>
 

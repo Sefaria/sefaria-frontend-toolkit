@@ -133,7 +133,7 @@ describe("generated public metadata", () => {
     );
     expect(byTag.get("sefaria-reader")?.data).toBeUndefined();
     expect(byTag.get("sefaria-reader")?.empty).toContain(
-      "A Reader that has never had `sref` is blank.",
+      "A valid empty starting passage shows the Source Card's absence message without requesting connections.",
     );
 
     const readerBack = byTag

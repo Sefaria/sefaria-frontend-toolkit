@@ -340,12 +340,18 @@ test("surfaces a host tool failure as unavailable reader connections", async () 
     createMcpReaderSource({ callServerTool }),
   );
   const reader = readerElement();
+  const listener = vi.fn<(event: Event) => void>();
+  reader.addEventListener("sefaria-reader-error", listener);
 
   await vi.waitFor(() =>
     expect(
       reader.shadowRoot?.querySelector('[role="alert"]')?.textContent,
-    ).toContain("The host denied the links call."),
+    ).toContain("This content couldn't be loaded."),
   );
+  expect(listener.mock.calls[0]?.[0]).toMatchObject({
+    detail: { error: { message: "The host denied the links call." } },
+  });
+  expect(root().querySelector('[role="alert"]')).toBeNull();
   cleanup();
 });
 

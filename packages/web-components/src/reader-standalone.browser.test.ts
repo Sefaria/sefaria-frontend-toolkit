@@ -8,8 +8,11 @@ import { afterEach, expect, test, vi } from "vitest";
 import { getPreparedState } from "./prepared-state.js";
 import type { ReaderViewModel } from "./reader.js";
 import micahFixture from "../../../examples/react-vite/src/micah-6-8.json";
+import micahLinks from "../../../tests/site-fixtures/micah-6-8-links-2026-09-29.json";
+import { CONNECTIONS_PAGE_SIZE } from "./connections-panel.js";
 import type { SefariaDataSource } from "./data-source.js";
 import { SefariaReader } from "./reader-element.js";
+import { holdUpdates } from "../../../tests/hold-updates.js";
 
 const micahTarget = zCoreV3TextsResponse.parse(
   micahFixture,
@@ -85,6 +88,533 @@ function connectionsState(element: SefariaReader): string | undefined {
 test("Reader does not expose public data", () => {
   const element = new SefariaReader();
   expect("data" in element).toBe(false);
+});
+
+test("a failed initial source does not load again on unchanged reconnect", async () => {
+  const failure = new Error("Initial source unavailable.");
+  const getText = vi.fn(async () => {
+    throw failure;
+  });
+  const element = new SefariaReader();
+  const listener = vi.fn<(event: Event) => void>();
+  element.addEventListener("sefaria-reader-error", listener);
+  element.sref = "Micah 6:8";
+  element.source = { kind: "custom", loader: { getText } };
+  document.body.append(element);
+  await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
+  element.remove();
+  document.body.append(element);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(getText).toHaveBeenCalledTimes(1);
+  expect(listener).toHaveBeenCalledTimes(1);
+  expect(element.status).toBe("error");
+});
+
+test("Reader finishes loading when a superseding input is restored before reconciliation", async () => {
+  let rejectInitial!: (reason: unknown) => void;
+  const initial = new Promise<never>((_resolve, reject) => {
+    rejectInitial = reject;
+  });
+  const getText = vi
+    .fn(async (_request: { sref: string }, _signal?: AbortSignal) => ({
+      status: 200,
+      payload: micahContext(),
+    }))
+    .mockImplementationOnce(() => initial);
+  const element = new SefariaReader();
+  const listener = vi.fn<(event: Event) => void>();
+  element.addEventListener("sefaria-reader-error", listener);
+  element.sref = "Micah 6";
+  element.source = {
+    kind: "custom",
+    loader: { getText, getLinks: async () => ({ status: 200, payload: [] }) },
+  };
+  document.body.append(element);
+  await vi.waitFor(() => expect(getText).toHaveBeenCalledTimes(1));
+
+  const releaseUpdates = holdUpdates(element);
+  element.sref = "Micah 7";
+  rejectInitial(new Error("Abandoned request."));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  element.sref = "Micah 6";
+  releaseUpdates();
+
+  await vi.waitFor(() => expect(element.status).toBe("ready"));
+  expect(listener).not.toHaveBeenCalled();
+  expect(getText.mock.calls).toEqual([
+    [expect.objectContaining({ sref: "Micah 6" }), expect.any(AbortSignal)],
+    [expect.objectContaining({ sref: "Micah 6" }), expect.any(AbortSignal)],
+  ]);
+});
+
+test("a disabled starting source reports exactly one failure", async () => {
+  const element = new SefariaReader();
+  const listener = vi.fn<(event: Event) => void>();
+  element.addEventListener("sefaria-reader-error", listener);
+  element.sref = "Micah 6:8";
+  element.source = { kind: "disabled" };
+  document.body.append(element);
+  await element.updateComplete;
+  expect(listener).toHaveBeenCalledTimes(1);
+  expect(element.status).toBe("error");
+});
+
+test("a valid empty no-fallback Reader source commits without requesting links", async () => {
+  const payload = micahContext();
+  payload.versions = [];
+  payload.available_versions = [];
+  payload.warnings = [
+    { french: { warning_code: 102, message: "No French edition." } },
+  ];
+  const getText = vi.fn(async () => ({ status: 200, payload }));
+  const getLinks = vi.fn();
+  const element = new SefariaReader();
+  const listener = vi.fn<(event: Event) => void>();
+  element.addEventListener("sefaria-reader-error", listener);
+  element.sref = "Micah 6";
+  element.translationLanguage = "french";
+  element.translationFallback = "none";
+  element.source = { kind: "custom", loader: { getText, getLinks } };
+  document.body.append(element);
+  await vi.waitFor(() => {
+    expect(element.status).toBe("empty");
+    const card = element.shadowRoot?.querySelector("sefaria-source-card");
+    expect(card?.shadowRoot?.textContent).toContain("No french text.");
+  });
+  expect(listener).not.toHaveBeenCalled();
+  expect(getText).toHaveBeenCalledTimes(1);
+  expect(getLinks).not.toHaveBeenCalled();
+});
+
+test("an empty addressable verse does not expand into a nonempty chapter", async () => {
+  const target = structuredClone(micahTarget);
+  const chapter = micahContext();
+  for (const version of target.versions) version.text = null;
+  for (const version of chapter.versions) {
+    if (Array.isArray(version.text)) version.text[7] = null;
+  }
+  const getText = vi.fn(async ({ sref }: { sref: string }) => ({
+    status: 200,
+    payload: sref === target.ref ? target : chapter,
+  }));
+  const getLinks = vi.fn();
+  const listener = vi.fn<(event: Event) => void>();
+  const element = new SefariaReader();
+  element.addEventListener("sefaria-reader-error", listener);
+  element.sref = target.ref;
+  element.source = { kind: "custom", loader: { getText, getLinks } };
+  document.body.append(element);
+
+  await vi.waitFor(() => {
+    expect(element.status).toBe("empty");
+    expect(
+      element.shadowRoot?.querySelector("sefaria-source-card"),
+    ).not.toBeNull();
+  });
+  expect(listener).not.toHaveBeenCalled();
+  expect(getText).toHaveBeenCalledTimes(1);
+  expect(getLinks).not.toHaveBeenCalled();
+});
+
+test.each(["target", "context"] as const)(
+  "a failed Reader %s qualification retains the response diagnostics",
+  async (phase) => {
+    const body = micahContext();
+    const primary = body.versions.find((version) => version.isPrimary);
+    if (primary === undefined) throw new Error("Missing primary fixture.");
+    body.versions.push({ ...primary, versionTitle: "Another primary" });
+    const fetch = vi.fn<typeof globalThis.fetch>(
+      async () =>
+        new Response(JSON.stringify(body), {
+          headers: {
+            "content-type": "application/json",
+            "x-sefaria-key-status": "not_accepted",
+          },
+        }),
+    );
+    if (phase === "context") {
+      fetch.mockResolvedValueOnce(jsonResponse(micahTarget));
+    }
+    const element = new SefariaReader();
+    const listener = vi.fn<(event: Event) => void>();
+    element.addEventListener("sefaria-reader-error", listener);
+    element.sref = phase === "target" ? "Micah 6" : "Micah 6:8";
+    element.source = {
+      kind: "client",
+      client: createSefariaClient({ cache: false, fetch }),
+    };
+    document.body.append(element);
+    await vi.waitFor(() => {
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(element.status).toBe("error");
+    });
+    expect(listener.mock.calls[0]?.[0]).toMatchObject({
+      detail: {
+        sref: element.sref,
+        status: 200,
+        body,
+        keyStatus: "not_accepted",
+      },
+    });
+    expect(fetch).toHaveBeenCalledTimes(phase === "target" ? 1 : 2);
+  },
+);
+
+test("Reader reports conflicting link IDs after committing the source", async () => {
+  const original = micahLinks.payload.find((link) => "_id" in link);
+  if (original === undefined) throw new Error("Missing text-link fixture.");
+  const body = [original, { ...original, category: "Conflicting category" }];
+  const getLinks = vi.fn(async () => ({ status: 200, payload: body }));
+  const element = new SefariaReader();
+  const listener = vi.fn<(event: Event) => void>();
+  element.addEventListener("sefaria-reader-error", listener);
+  element.sref = "Micah 6";
+  element.source = {
+    kind: "custom",
+    loader: {
+      getText: async () => ({ status: 200, payload: micahContext() }),
+      getLinks,
+    },
+  };
+  document.body.append(element);
+  await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
+  expect(listener.mock.calls[0]?.[0]).toMatchObject({
+    detail: { sref: "Micah 6:1", status: 200, body },
+  });
+  expect(element.selectedRef).toBe("Micah 6:1");
+  expect(connectionsState(element)).toBe("unavailable");
+  expect(getLinks).toHaveBeenCalledTimes(1);
+});
+
+const restrictedKey = {
+  error: "Origin is not allowed.",
+  code: "origin_not_allowed",
+  help: "https://developers.sefaria.org/docs/how-to-get-and-use-a-sefaria-api-key#origin_not_allowed",
+};
+
+test.each([
+  {
+    status: 400,
+    body: { error: "Internal parameter diagnostic." },
+    visitor: false,
+  },
+  { status: 404, body: { error: "Unknown passage." }, visitor: true },
+  { status: 403, body: restrictedKey, visitor: false },
+])(
+  "reports Reader text HTTP $status before requesting connections",
+  async ({ status, body, visitor }) => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      jsonResponse(body, status),
+    );
+    const element = new SefariaReader();
+    const listener = vi.fn<(event: Event) => void>();
+    element.addEventListener("sefaria-reader-error", listener);
+    element.sref = "Micah 6:8";
+    element.source = {
+      kind: "client",
+      client: createSefariaClient({ cache: false, fetch }),
+    };
+    document.body.append(element);
+
+    await vi.waitFor(() => {
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(element.status).toBe("error");
+      const alert = element.shadowRoot?.querySelector('[role="alert"]');
+      expect(alert?.textContent).toContain(
+        visitor ? body.error : `HTTP ${status}`,
+      );
+      if (!visitor) expect(alert?.textContent).not.toContain(body.error);
+    });
+    expect(listener.mock.calls[0]?.[0]).toMatchObject({
+      detail: { sref: element.sref, status, body },
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  },
+);
+
+test.each([
+  { status: 200, body: { error: "Unknown links reference." }, visitor: true },
+  { status: 200, body: { error: " " }, visitor: false },
+  {
+    status: 400,
+    body: { error: "Set with_text to 0.", ref: "Micah 6:8" },
+    visitor: false,
+  },
+  { status: 403, body: restrictedKey, visitor: false },
+])(
+  "reports Reader links HTTP $status without replacing loaded text",
+  async ({ status, body, visitor }) => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.pathname === "/api/v3/texts/Micah%206%3A8")
+        return jsonResponse(micahTarget);
+      if (url.pathname === "/api/v3/texts/Micah%206")
+        return jsonResponse(micahContext());
+      if (url.pathname === "/api/links/Micah%206%3A8")
+        return jsonResponse(body, status);
+      throw new Error(`Unexpected request: ${url.pathname}`);
+    });
+    const element = new SefariaReader();
+    const listener = vi.fn<(event: Event) => void>();
+    document.body.addEventListener("sefaria-reader-error", listener);
+    try {
+      element.sref = "Micah 6:8";
+      element.source = {
+        kind: "client",
+        client: createSefariaClient({ cache: false, fetch }),
+      };
+      document.body.append(element);
+
+      await vi.waitFor(() => {
+        expect(listener).toHaveBeenCalledTimes(1);
+        expect(element.status).toBe("error");
+        const alerts = element.shadowRoot?.querySelectorAll('[role="alert"]');
+        expect(alerts).toHaveLength(1);
+        const alert = alerts?.[0]?.textContent;
+        expect(alert).toContain(visitor ? body.error : `HTTP ${status}`);
+        if (!visitor && body.error.trim() !== "")
+          expect(alert).not.toContain(body.error);
+        expect(
+          element.shadowRoot?.querySelector("sefaria-source-card"),
+        ).not.toBeNull();
+      });
+      expect(listener.mock.calls[0]?.[0]).toMatchObject({
+        detail: { sref: "Micah 6:8", status, body },
+      });
+      expect(fetch).toHaveBeenCalledTimes(3);
+    } finally {
+      document.body.removeEventListener("sefaria-reader-error", listener);
+    }
+  },
+);
+
+test("a failed internal link keeps the committed passage and names the attempted destination", async () => {
+  const failureBody = { error: "That commentary could not be found." };
+  const requests: string[] = [];
+  const element = new SefariaReader();
+  const listener = vi.fn<(event: Event) => void>();
+  element.addEventListener("sefaria-reader-error", listener);
+  element.sref = "Micah 6:8";
+  element.source = {
+    kind: "custom",
+    loader: {
+      getText: async ({ sref }) => {
+        requests.push(`text:${sref}`);
+        if (sref === "Micah 6:8") return { status: 200, payload: micahTarget };
+        if (sref === "Micah 6") return { status: 200, payload: micahContext() };
+        return { status: 404, payload: failureBody };
+      },
+      getLinks: async ({ sref }) => {
+        requests.push(`links:${sref}`);
+        return { status: 200, payload: micahLinks.payload.slice(0, 1) };
+      },
+    },
+  };
+  document.body.append(element);
+  const connections = () =>
+    element.shadowRoot?.querySelector("sefaria-connections-panel")?.shadowRoot;
+  const categoryButton = () =>
+    connections()?.querySelector<HTMLButtonElement>(
+      '[aria-label="Connection categories"] button[aria-pressed="false"]',
+    );
+  await vi.waitFor(() =>
+    expect(categoryButton()).toBeInstanceOf(HTMLButtonElement),
+  );
+  categoryButton()?.click();
+  const openButton = () =>
+    connections()?.querySelector<HTMLButtonElement>("button.open");
+  await vi.waitFor(() =>
+    expect(openButton()).toBeInstanceOf(HTMLButtonElement),
+  );
+  const button = openButton();
+  if (!button)
+    throw new Error("The captured link must render an open control.");
+  const destination = button
+    .querySelector('span[lang="en"]')
+    ?.textContent?.trim();
+  expect(destination).toBeTruthy();
+  const committedEntry = element.currentEntryId;
+  button.click();
+
+  await vi.waitFor(() => {
+    expect(listener).toHaveBeenCalledTimes(1);
+    const alert = element.shadowRoot?.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain(
+      `${destination}: ${failureBody.error}`,
+    );
+    expect(
+      element.shadowRoot?.querySelector("sefaria-source-card"),
+    ).not.toBeNull();
+  });
+  expect(listener.mock.calls[0]?.[0]).toMatchObject({
+    detail: { sref: destination, status: 404, body: failureBody },
+  });
+  expect(element.currentEntryId).toBe(committedEntry);
+  expect(element.selectedRef).toBe("Micah 6:8");
+  expect(element.readerError).toContain(failureBody.error);
+  element.layout = "stacked";
+  await element.updateComplete;
+  expect(element.status).toBe("error");
+  expect(element.readerError).toContain(failureBody.error);
+  expect(
+    element.shadowRoot?.querySelector('[role="alert"]')?.textContent,
+  ).toContain(`${destination}: ${failureBody.error}`);
+  expect(requests).toEqual([
+    "text:Micah 6:8",
+    "text:Micah 6",
+    "links:Micah 6:8",
+    `text:${destination}`,
+  ]);
+});
+
+test("retains Reader connections only when the failed reload selects the same reference", async () => {
+  const failureBody = { error: "No links for the selected passage." };
+  const getLinks = vi
+    .fn(
+      async (_request: {
+        readonly sref: string;
+      }): Promise<{ status: number; payload: unknown }> => ({
+        status: 200,
+        payload: failureBody,
+      }),
+    )
+    .mockResolvedValueOnce({
+      status: 200,
+      payload: micahLinks.payload.slice(0, 1),
+    });
+  const element = new SefariaReader();
+  const listener = vi.fn<(event: Event) => void>();
+  element.addEventListener("sefaria-reader-error", listener);
+  element.sref = "Micah 6:8";
+  element.source = {
+    kind: "custom",
+    loader: {
+      getText: async ({ sref }) => ({
+        status: 200,
+        payload: sref === "Micah 6" ? micahContext() : micahTarget,
+      }),
+      getLinks,
+    },
+  };
+  document.body.append(element);
+  const panel = () =>
+    element.shadowRoot?.querySelector("sefaria-connections-panel");
+  await vi.waitFor(() =>
+    expect(panel()?.shadowRoot?.textContent).toContain("Jewish Thought (1)"),
+  );
+
+  element.primaryVersionTitle = "Another edition";
+  await vi.waitFor(() => {
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(panel()?.shadowRoot?.textContent).toContain("Jewish Thought (1)");
+    expect(
+      element.shadowRoot?.querySelector('[role="alert"]')?.textContent,
+    ).toContain(failureBody.error);
+  });
+  expect(listener.mock.calls[0]?.[0]).toMatchObject({
+    detail: { sref: "Micah 6:8", status: 200, body: failureBody },
+  });
+  expect(listener.mock.calls[0]?.[0]).not.toHaveProperty("detail.keyStatus");
+  expect(panel()?.hasAttribute("inert")).toBe(false);
+  const controls = [...panel()!.shadowRoot!.querySelectorAll("button")];
+  expect(controls.length).toBeGreaterThan(0);
+  expect(controls.every((control) => control.disabled)).toBe(true);
+
+  element.sref = "Micah 6:7";
+  await vi.waitFor(() => {
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(panel()).toBeNull();
+    expect(element.selectedRef).toBe("Micah 6:7");
+  });
+  expect(listener.mock.calls[1]?.[0]).toMatchObject({
+    detail: { sref: "Micah 6:7", status: 200, body: failureBody },
+  });
+  expect(getLinks.mock.calls.map(([request]) => request.sref)).toEqual([
+    "Micah 6:8",
+    "Micah 6:8",
+    "Micah 6:7",
+  ]);
+});
+
+test("a failed selection never keeps the previous verse's connections", async () => {
+  const element = new SefariaReader();
+  const listener = vi.fn<(event: Event) => void>();
+  element.addEventListener("sefaria-reader-error", listener);
+  element.sref = "Micah 6:8";
+  element.source = {
+    kind: "custom",
+    loader: {
+      getText: async ({ sref }) => ({
+        status: 200,
+        payload: sref === "Micah 6" ? micahContext() : micahTarget,
+      }),
+      getLinks: async ({ sref }) => ({
+        status: 200,
+        payload:
+          sref === "Micah 6:8"
+            ? micahLinks.payload.slice(0, 1)
+            : { error: "No links for this verse." },
+      }),
+    },
+  };
+  document.body.append(element);
+  await vi.waitFor(() => expect(connectionsState(element)).toBe("data"));
+
+  element.dispatchEvent(
+    new CustomEvent("sefaria-reader-source-select", {
+      detail: {
+        originEntryId: element.currentEntryId,
+        position: [6],
+        ref: "Micah 6:7",
+      },
+    }),
+  );
+
+  await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
+  await element.updateComplete;
+  expect(element.selectedRef).toBe("Micah 6:7");
+  expect(
+    element.shadowRoot?.querySelector("sefaria-connections-panel"),
+  ).toBeNull();
+});
+
+test("opening an empty passage shows it without an error or a links request", async () => {
+  const empty = micahSevenContext();
+  empty.versions = [];
+  empty.available_versions = [];
+  const getLinks = vi.fn(async () => ({ status: 200, payload: [] }));
+  const element = new SefariaReader();
+  const listener = vi.fn<(event: Event) => void>();
+  element.addEventListener("sefaria-reader-error", listener);
+  element.sref = "Micah 6:8";
+  element.source = {
+    kind: "custom",
+    loader: {
+      getText: async ({ sref }) => ({
+        status: 200,
+        payload:
+          sref === "Micah 7"
+            ? empty
+            : sref === "Micah 6"
+              ? micahContext()
+              : micahTarget,
+      }),
+      getLinks,
+    },
+  };
+  document.body.append(element);
+  await vi.waitFor(() => expect(element.status).toBe("ready"));
+
+  element.dispatchEvent(
+    new CustomEvent("sefaria-reader-connection-select", {
+      detail: { originEntryId: element.currentEntryId, targetRef: "Micah 7" },
+    }),
+  );
+
+  await vi.waitFor(() => expect(element.status).toBe("empty"));
+  expect(element.canGoBack).toBe(true);
+  expect(listener).not.toHaveBeenCalled();
+  expect(getLinks).toHaveBeenCalledTimes(1);
 });
 
 test("Reader local-data loader serves a supported root without network", async () => {
@@ -393,7 +923,7 @@ test("Reader preserves its language and interrupted fallback across reconnect", 
   await vi.waitFor(() => expect(element.status).toBe("ready"));
 });
 
-test("loads Micah 6:8 progressively through an explicit client and preserves a failed root", async () => {
+test("progressive Reader loading retains history but hides an old passage after a changed root fails", async () => {
   let resolveLinks!: (response: Response) => void;
   const requests: string[] = [];
   const fetchMock = vi.fn<typeof fetch>(async (input) => {
@@ -483,6 +1013,7 @@ test("loads Micah 6:8 progressively through an explicit client and preserves a f
   expect(getPreparedState<ReaderViewModel>(element)?.selectedTarget?.ref).toBe(
     "Micah 6:7",
   );
+  expect(element.shadowRoot?.querySelector("sefaria-source-card")).toBeNull();
 });
 
 test("reports the original failure when a Reader root replacement fails", async () => {
@@ -513,7 +1044,7 @@ test("reports the original failure when a Reader root replacement fails", async 
   expect(errors[0]).toBe(failure);
 });
 
-test("reports a root failure after resuming an interrupted replacement", async () => {
+test("resumes a pending root on reconnect even after its layout changed", async () => {
   const failure = new Error("Resumed root unavailable.");
   let rootAttempts = 0;
   const getText = vi.fn(async ({ sref }: { readonly sref: string }) => {
@@ -546,12 +1077,122 @@ test("reports a root failure after resuming an interrupted replacement", async (
 
   element.sref = "Micah 7:1";
   await vi.waitFor(() => expect(rootAttempts).toBe(1));
+  element.layout = "stacked";
+  await element.updateComplete;
+  const statusBeforeDisconnect = element.status;
   element.remove();
   document.body.append(element);
   await vi.waitFor(() => expect(element.status).toBe("error"));
+  expect(statusBeforeDisconnect).toBe("loading");
   expect(rootAttempts).toBe(2);
   expect(errors).toEqual([failure]);
 });
+
+test.each(["category", "page"])(
+  "resumes a pending root after changing the committed connections %s",
+  async (change) => {
+    const link = micahLinks.payload.find((item) => "_id" in item);
+    if (!link) throw new Error("Expected a text connection.");
+    const links = Array.from(
+      { length: CONNECTIONS_PAGE_SIZE + 1 },
+      (_, index) => ({
+        ...link,
+        _id: `${link._id}-${index}`,
+      }),
+    );
+    let interruptedSignal: AbortSignal | undefined;
+    const textRequests: string[] = [];
+    const getText = async (
+      { sref }: { readonly sref: string },
+      signal?: AbortSignal,
+    ) => {
+      textRequests.push(sref);
+      if (sref === "Micah 7:1" && interruptedSignal === undefined) {
+        interruptedSignal = signal;
+        return await new Promise<never>(() => {});
+      }
+      return {
+        payload:
+          sref === "Micah 6"
+            ? micahContext()
+            : sref === "Micah 7"
+              ? micahSevenContext()
+              : sref === "Micah 7:1"
+                ? micahSevenTarget()
+                : micahTarget,
+        status: 200,
+      };
+    };
+    const linkRequests: string[] = [];
+    const element = new SefariaReader();
+    element.sref = "Micah 6:8";
+    element.source = {
+      kind: "custom",
+      loader: {
+        getText,
+        getLinks: async ({ sref }) => {
+          linkRequests.push(sref);
+          return {
+            payload: sref === "Micah 6:8" ? links : [],
+            status: 200,
+          };
+        },
+      },
+    };
+    document.body.append(element);
+
+    const connections = () =>
+      element.shadowRoot?.querySelector("sefaria-connections-panel")
+        ?.shadowRoot;
+    const categoryButton = () =>
+      connections()?.querySelector<HTMLButtonElement>(
+        '[aria-label="Connection categories"] button[aria-pressed="false"]',
+      );
+    const moreButton = () =>
+      connections()?.querySelector<HTMLButtonElement>(
+        '[aria-label="Connection pages"] button:last-child:not(:disabled)',
+      );
+    const expectPage = (page: number) =>
+      expect(
+        connections()?.querySelector('[role="status"]')?.textContent,
+      ).toContain(`Page ${page}:`);
+    await vi.waitFor(() =>
+      expect(categoryButton()).toBeInstanceOf(HTMLButtonElement),
+    );
+    if (change === "page") {
+      categoryButton()?.click();
+      await vi.waitFor(() =>
+        expect(moreButton()).toBeInstanceOf(HTMLButtonElement),
+      );
+    }
+
+    element.sref = "Micah 7:1";
+    await vi.waitFor(() => expect(interruptedSignal?.aborted).toBe(false));
+    if (change === "category") categoryButton()?.click();
+    else moreButton()?.click();
+    await vi.waitFor(() => expectPage(change === "category" ? 1 : 2));
+    const statusBeforeDisconnect = element.status;
+    expect(linkRequests).toEqual(["Micah 6:8"]);
+
+    element.remove();
+    expect(interruptedSignal?.aborted).toBe(true);
+    document.body.append(element);
+
+    await vi.waitFor(() => {
+      expect(element.selectedRef).toBe("Micah 7:1");
+      expect(element.status).toBe("ready");
+      expect(linkRequests).toEqual(["Micah 6:8", "Micah 7:1"]);
+    });
+    expect(statusBeforeDisconnect).toBe("loading");
+    expect(textRequests).toEqual([
+      "Micah 6:8",
+      "Micah 6",
+      "Micah 7:1",
+      "Micah 7:1",
+      "Micah 7",
+    ]);
+  },
+);
 
 test("resumes only interrupted links after reconnect through a host loader", async () => {
   const linkResolvers: Array<
@@ -576,6 +1217,8 @@ test("resumes only interrupted links after reconnect through a host loader", asy
       }),
   );
   const element = new SefariaReader();
+  const listener = vi.fn<(event: Event) => void>();
+  element.addEventListener("sefaria-reader-error", listener);
   element.sref = "Micah 6:8";
   element.source = {
     kind: "custom",
@@ -595,13 +1238,14 @@ test("resumes only interrupted links after reconnect through a host loader", asy
   });
   expect(getText).toHaveBeenCalledTimes(2);
 
-  linkResolvers[0]?.({ payload: [], status: 200 });
-  await Promise.resolve();
-  expect(connectionsState(element)).toBe("loading");
-
-  linkResolvers[1]?.({ payload: [], status: 200 });
+  linkResolvers[0]?.({ payload: { error: "Abandoned load." }, status: 400 });
+  linkResolvers[1]?.({ payload: restrictedKey, status: 403 });
   await vi.waitFor(() => {
-    expect(connectionsState(element)).not.toBe("loading");
+    expect(connectionsState(element)).toBe("unavailable");
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+  expect(listener.mock.calls[0]?.[0]).toMatchObject({
+    detail: { sref: "Micah 6:8", status: 403, body: restrictedKey },
   });
   expect(getText).toHaveBeenCalledTimes(2);
 });
@@ -705,7 +1349,7 @@ test("disabling source stops the previous Reader controller", async () => {
   expect(element.status).toBe("error");
 });
 
-test("navigates and returns Back with zero additional loader calls", async () => {
+test("whitespace edits preserve Reader history and Back still makes no requests", async () => {
   const getText = vi.fn<
     NonNullable<
       Extract<SefariaDataSource, { kind: "custom" }>["loader"]["getText"]
@@ -752,6 +1396,13 @@ test("navigates and returns Back with zero additional loader calls", async () =>
   const textCalls = getText.mock.calls.length;
   const linksCalls = getLinks.mock.calls.length;
 
+  const navigatedEntry = element.currentEntryId;
+  element.sref = " Micah 6:8 ";
+  await element.updateComplete;
+  expect(element.currentEntryId).toBe(navigatedEntry);
+  expect(element.selectedRef).toBe("Micah 6:7");
+  expect(element.canGoBack).toBe(true);
+
   element.dispatchEvent(
     new CustomEvent("sefaria-reader-back", {
       detail: {
@@ -767,6 +1418,78 @@ test("navigates and returns Back with zero additional loader calls", async () =>
   });
   expect(getText).toHaveBeenCalledTimes(textCalls);
   expect(getLinks).toHaveBeenCalledTimes(linksCalls);
+});
+
+test("a failed change back to the original root never reveals a navigated passage", async () => {
+  let originalUnavailable = false;
+  const getText = vi.fn(async ({ sref }: { sref: string }) => {
+    if (sref === "Micah 6:8" && !originalUnavailable)
+      return { status: 200, payload: micahTarget };
+    if (sref === "Micah 6") return { status: 200, payload: micahContext() };
+    if (sref === "Micah 7:1")
+      return { status: 200, payload: micahSevenTarget() };
+    if (sref === "Micah 7")
+      return { status: 200, payload: micahSevenContext() };
+    return { status: 404, payload: { error: "Unknown passage." } };
+  });
+  const element = new SefariaReader();
+  const listener = vi.fn<(event: Event) => void>();
+  element.addEventListener("sefaria-reader-error", listener);
+  element.sref = "Micah 6:8";
+  element.source = {
+    kind: "custom",
+    loader: { getText, getLinks: async () => ({ status: 200, payload: [] }) },
+  };
+  document.body.append(element);
+  await vi.waitFor(() => expect(element.status).toBe("ready"));
+  element.dispatchEvent(
+    new CustomEvent("sefaria-reader-connection-select", {
+      detail: { originEntryId: element.currentEntryId, targetRef: "Micah 7:1" },
+    }),
+  );
+  await vi.waitFor(() => expect(element.selectedRef).toBe("Micah 7:1"));
+  expect(element.canGoBack).toBe(true);
+
+  originalUnavailable = true;
+  for (const [index, sref] of ["Missing", "Micah 6:8"].entries()) {
+    element.sref = sref;
+    await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(index + 1));
+    await element.updateComplete;
+    expect(element.shadowRoot?.querySelector("sefaria-source-card")).toBeNull();
+    expect(element.canGoBack).toBe(false);
+  }
+});
+
+test("navigation reports an original circular rejection without freezing it", async () => {
+  const error = new Error("Target unavailable.");
+  const failure = Object.assign(error, { request: { error } });
+  const getText = vi.fn(async ({ sref }: { sref: string }) => {
+    if (sref === "Micah 6:7") throw failure;
+    return {
+      status: 200,
+      payload: sref === "Micah 6" ? micahContext() : micahTarget,
+    };
+  });
+  const element = new SefariaReader();
+  let reported: unknown;
+  element.addEventListener("sefaria-reader-error", (event) => {
+    reported = (event as CustomEvent<{ error: unknown }>).detail.error;
+  });
+  element.sref = "Micah 6:8";
+  element.source = {
+    kind: "custom",
+    loader: { getText, getLinks: async () => ({ status: 200, payload: [] }) },
+  };
+  document.body.append(element);
+  await vi.waitFor(() => expect(element.status).toBe("ready"));
+  element.dispatchEvent(
+    new CustomEvent("sefaria-reader-connection-select", {
+      detail: { originEntryId: element.currentEntryId, targetRef: "Micah 6:7" },
+    }),
+  );
+  await vi.waitFor(() => expect(reported).toBe(failure));
+  expect(Object.isFrozen(failure)).toBe(false);
+  expect(element.selectedRef).toBe("Micah 6:8");
 });
 
 test("preserves host presentation through loading and navigation", async () => {

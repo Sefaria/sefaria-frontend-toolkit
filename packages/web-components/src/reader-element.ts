@@ -24,6 +24,7 @@ import {
 import { bindReaderController } from "./bindings.js";
 import {
   connectionSelectionLabels,
+  readOnlyConnections,
   getPreparedState,
   getPreparedStatus,
   prepared,
@@ -34,16 +35,27 @@ import {
   createCustomReaderRecordLoader,
   createSefariaReaderRecordLoader,
   loadReaderControllerProgressively,
+  readerLoadCause,
   type ReaderController,
   type ReaderControllerSuspension,
+  type ReaderLoadPhase,
   type ReaderSourceProgress,
 } from "./reader-controller.js";
+import {
+  captureLoadInputs,
+  componentLoadErrorDetail,
+  componentLoadMessage,
+  GENERAL_LOAD_MESSAGE,
+  warnIgnoredKey,
+  type SefariaComponentErrorDetail,
+} from "./load-errors.js";
 import type { ReaderPresentationPatch } from "./reader-session.js";
 import "./source-card-element.js";
 import {
   SefariaElement,
   type SefariaElementStatus,
 } from "./sefaria-element.js";
+import type { ConnectionsViewModel } from "./connections-panel.js";
 import type { ReaderPane, ReaderViewModel } from "./reader.js";
 import { assertVocalizationMode } from "./vocalization-display.js";
 
@@ -65,10 +77,28 @@ interface ConnectionSelectDetail {
   readonly targetRef: string;
 }
 
+/** The one failure the Reader currently reports. A new load, entry or failure replaces it. */
+type ReaderFailure =
+  | {
+      /** An API load failed, and an error event was fired. */
+      readonly kind: "load";
+      readonly phase: ReaderLoadPhase;
+      readonly visitorMessage: string;
+      readonly developerMessage: string;
+      /** Whether the committed passage belongs to a different request. */
+      readonly hidesPassage: boolean;
+    }
+  | {
+      /** The controller rejected a reader action without loading anything. */
+      readonly kind: "action";
+      readonly visitorMessage: string;
+      readonly developerMessage: string;
+    };
+
 /**
  * Shows a passage with its connected texts. Readers can move between them.
  *
- * @empty A Reader that has never had `sref` is blank. Its status is `empty`. A missing pane shows `Source text is not available for this entry.` or `Connections are not available for this entry.` The Reader reports a passage with no text as a source failure, not as an empty Source Card. A valid links response with no text connections shows the Connections Panel's empty message.
+ * @empty A Reader without `sref` is blank. A valid empty starting passage shows the Source Card's absence message without requesting connections. Both have status `empty`. A missing pane shows `Source text is not available for this entry.` or `Connections are not available for this entry.` A valid links response with no text connections shows the Connections Panel's empty message.
  * @fires sefaria-reader-back - Requests navigation to the previous entry. Call `preventDefault()` to stop the Reader from going back.
  * @eventDetail sefaria-reader-back - `originEntryId`, the entry the Reader was showing
  * @fires sefaria-reader-history-activate - Asks to return to one saved history entry. Call `preventDefault()` to stop the Reader from returning to that entry.
@@ -87,8 +117,8 @@ interface ConnectionSelectDetail {
  * @eventDetail sefaria-reader-connection-select - `originEntryId` is the entry the Reader was showing. `id` and `targetRef` are the same as in `sefaria-connection-select`.
  * @fires sefaria-reader-connections-preview-request - Requests connection previews. The element loads them unless a listener cancels the event. Call `preventDefault()` to stop the Reader from loading previews.
  * @eventDetail sefaria-reader-connections-preview-request - `originEntryId`
- * @fires sefaria-reader-error - Reports a failure while loading the starting text or a text you navigate to, or when loading is disabled.
- * @eventDetail sefaria-reader-error - `error` is the original failure. `sref` is the reference the Reader was loading when the failure happened.
+ * @fires sefaria-reader-error - Reports a failed text or connections load. See [error event details](/help/troubleshoot-a-page.md#error-event-details).
+ * @eventDetail sefaria-reader-error - SefariaComponentErrorDetail
  * @slot toolbar-actions - Host-owned actions placed after the Reader's built-in toolbar controls.
  * @csspart toolbar - Container for compact pane and host action controls.
  * @csspart history - Back and retained-history controls.
@@ -479,24 +509,20 @@ export class SefariaReader extends SefariaElement {
   #rootPresentation: ReaderPresentationPatch | undefined;
   #nextOperationId = 1;
   #requestedRoot = "";
+  #committedRoot: { sref: string; entryId: string } | undefined;
+  #matchesRequestInputs: (() => boolean) | undefined;
   #sourceOverride: SefariaDataSource | undefined;
   #suspension: ReaderControllerSuspension | undefined;
   #resumeInitial = false;
   #interruptedSourceProgress: ReaderSourceProgress | undefined;
-  #disconnectedInputs:
+  #declarativeActive = false;
+  #failure: ReaderFailure | undefined;
+  #retainedConnections:
     | {
         readonly sref: string;
-        readonly source: SefariaDataSource | undefined;
-        readonly translationLanguage: string | undefined;
-        readonly translationFallback: "default" | "none";
-        readonly primaryVersionTitle: string | undefined;
-        readonly translationVersionTitle: string | undefined;
+        readonly viewModel: ConnectionsViewModel;
       }
     | undefined;
-  #reconcileOnConnect = false;
-  #srefChangedOnConnect = false;
-  #declarativeActive = false;
-  #readerError: string | undefined;
   #rootLoading = false;
   #renderedEntryId: string | undefined;
 
@@ -520,30 +546,10 @@ export class SefariaReader extends SefariaElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
-    const disconnectedInputs = this.#disconnectedInputs;
-    this.#disconnectedInputs = undefined;
-    if (disconnectedInputs !== undefined) {
-      this.#srefChangedOnConnect = this.sref !== disconnectedInputs.sref;
-      this.#reconcileOnConnect =
-        this.#srefChangedOnConnect ||
-        this.source !== disconnectedInputs.source ||
-        this.translationLanguage !== disconnectedInputs.translationLanguage ||
-        this.translationFallback !== disconnectedInputs.translationFallback ||
-        this.primaryVersionTitle !== disconnectedInputs.primaryVersionTitle ||
-        this.translationVersionTitle !==
-          disconnectedInputs.translationVersionTitle;
-      if (this.#reconcileOnConnect) {
-        this.#suspension = undefined;
-        this.#resumeInitial = false;
-        this.#interruptedSourceProgress = undefined;
-      }
-    }
     queueMicrotask(() => {
       if (!this.isConnected) return;
-      if (this.#reconcileOnConnect) {
-        this.#reconcileOnConnect = false;
-        this.#srefChangedOnConnect = false;
-        this.#reconcile(true);
+      if (!this.#matchesRequestInputs?.()) {
+        this.#reconcile();
         return;
       }
       if (this.#suspension !== undefined && this.#controller !== undefined) {
@@ -558,19 +564,10 @@ export class SefariaReader extends SefariaElement {
         this.#reconcile(true);
         return;
       }
-      this.#reconcile(false);
     });
   }
 
   override disconnectedCallback(): void {
-    this.#disconnectedInputs = {
-      sref: this.sref,
-      source: this.source,
-      translationLanguage: this.translationLanguage,
-      translationFallback: this.translationFallback,
-      primaryVersionTitle: this.primaryVersionTitle,
-      translationVersionTitle: this.translationVersionTitle,
-    };
     if (this.#initial !== undefined) {
       this.#interruptedSourceProgress = this.#initial.sourceProgress;
       this.#initial.controller.abort(
@@ -589,19 +586,23 @@ export class SefariaReader extends SefariaElement {
   get status(): SefariaElementStatus {
     const preparedStatus = getPreparedStatus(this);
     if (preparedStatus !== undefined) return preparedStatus;
-    if (this.#readerError !== undefined) return "error";
+    if (this.#failure !== undefined) return "error";
     if (this.#rootLoading) return "loading";
-    return this.#viewModel === undefined ? "empty" : "ready";
+    const viewModel = this.#viewModel;
+    return viewModel === undefined ||
+      viewModel.source?.viewModel.state === "empty"
+      ? "empty"
+      : "ready";
   }
 
-  /** The ID of the current history entry. */
+  /** The ID of the current visible history entry, when there is one. */
   get currentEntryId(): string | undefined {
-    return this.#viewModel?.currentEntryId;
+    return this.#visibleViewModel?.currentEntryId;
   }
 
   /** The selected reference, when there is one. */
   get selectedRef(): string | undefined {
-    return this.#viewModel?.selectedTarget?.ref;
+    return this.#visibleViewModel?.selectedTarget?.ref;
   }
 
   /** Whether the starting text is still loading. */
@@ -611,35 +612,22 @@ export class SefariaReader extends SefariaElement {
 
   /** The error message, when the latest action failed. */
   get readerError(): string | undefined {
-    return this.#readerError;
+    return this.#failure?.developerMessage;
   }
 
   /** Whether Back can return to an earlier entry. */
   get canGoBack(): boolean {
-    return this.#viewModel?.canGoBack ?? false;
+    return this.#visibleViewModel?.canGoBack ?? false;
   }
 
   /** Whether older history entries were dropped to stay within the history limit. */
   get historyTruncated(): boolean {
-    return this.#viewModel?.historyTruncated ?? false;
+    return this.#visibleViewModel?.historyTruncated ?? false;
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
-    const selectionChanged =
-      changed.has("translationLanguage") ||
-      changed.has("translationFallback") ||
-      changed.has("primaryVersionTitle") ||
-      changed.has("translationVersionTitle");
-    if (changed.has("sref") || changed.has("source") || selectionChanged) {
-      this.#interruptedSourceProgress = undefined;
-      const reconcileOnConnect = this.isConnected && this.#reconcileOnConnect;
-      if (reconcileOnConnect) {
-        this.#reconcileOnConnect = false;
-        this.#srefChangedOnConnect = false;
-      }
-      this.#reconcile(
-        changed.has("source") || reconcileOnConnect || selectionChanged,
-      );
+    if (this.isConnected && !this.#matchesRequestInputs?.()) {
+      this.#reconcile();
       return;
     }
     if (
@@ -655,15 +643,16 @@ export class SefariaReader extends SefariaElement {
 
   protected override render(): TemplateResult | typeof nothing {
     assertVocalizationMode(this.vocalizationMode);
-    const viewModel = this.#viewModel;
+    const viewModel = this.#visibleViewModel;
+    const message = this.#failure?.visitorMessage;
     const rootLoading =
       this.#rootLoading || getPreparedStatus(this) === "loading";
     if (viewModel === undefined) {
       return html`
         ${
-          this.#readerError === undefined
+          message === undefined
             ? nothing
-            : html`<p class="unavailable" role="alert">${this.#readerError}</p>`
+            : html`<p class="unavailable" role="alert">${message}</p>`
         }
         <p
           class="root-loading"
@@ -738,9 +727,9 @@ export class SefariaReader extends SefariaElement {
           ${rootLoading ? "Opening a new Reader location..." : nothing}
         </p>
         ${
-          this.#readerError === undefined
+          message === undefined
             ? nothing
-            : html`<p class="unavailable" role="alert">${this.#readerError}</p>`
+            : html`<p class="unavailable" role="alert">${message}</p>`
         }
         <div class="actions" part="toolbar">
           <div class="pane-switch" role="group" aria-label="Reader panes">
@@ -817,21 +806,28 @@ export class SefariaReader extends SefariaElement {
     this.#renderedEntryId = currentEntryId;
   }
 
-  #reconcile(force: boolean): void {
+  #reconcile(resumeInterrupted = false): void {
     if (!this.isConnected) return;
+    if (!resumeInterrupted) {
+      if (this.#matchesRequestInputs?.()) return;
+      this.#suspension = undefined;
+      this.#resumeInitial = false;
+      this.#interruptedSourceProgress = undefined;
+    }
     const requestedRoot = this.sref.trim();
+    const matchesSelection = captureLoadInputs(this, [
+      "source",
+      "translationLanguage",
+      "translationFallback",
+      "primaryVersionTitle",
+      "translationVersionTitle",
+    ]);
+    this.#matchesRequestInputs = () =>
+      this.sref.trim() === requestedRoot && matchesSelection();
     if (requestedRoot.length === 0) {
       if (this.#declarativeActive) this.#clearDeclarativeState();
       return;
     }
-    if (
-      !force &&
-      requestedRoot === this.#requestedRoot &&
-      (this.#controller !== undefined || this.#initial !== undefined)
-    ) {
-      return;
-    }
-
     let sourceRequest: SourceCardRequest;
     try {
       sourceRequest = this.#sourceRequest(requestedRoot);
@@ -851,7 +847,7 @@ export class SefariaReader extends SefariaElement {
       return;
     }
     this.#declarativeActive = true;
-    this.#setReaderError(undefined);
+    this.#setFailure(undefined);
     this.#requestedRoot = requestedRoot;
     const source = resolveSefariaDataSource(this.source);
     if (source.kind === "disabled") {
@@ -873,6 +869,7 @@ export class SefariaReader extends SefariaElement {
       return;
     }
 
+    this.#initial?.controller.abort();
     this.#disposeController();
     this.#sourceOverride = this.source;
     const dataSource =
@@ -895,28 +892,54 @@ export class SefariaReader extends SefariaElement {
       sourceRequest,
       dataSource,
       (controller) => {
-        if (this.#initial !== active || !this.isConnected) {
+        if (this.#initial !== active || !this.#continueLoad()) {
+          active.controller.abort();
           controller.dispose();
           return;
         }
+        this.#committedRoot = {
+          sref: requestedRoot,
+          entryId: controller.snapshot.reader.currentEntryId,
+        };
         this.#attachController(controller);
       },
       {
         signal: active.controller.signal,
         presentation: active.presentation,
         sourceProgress: active.sourceProgress,
+        diagnostics: {
+          continueLoad: () => this.#continueLoad(),
+          failed: (detail, phase) => {
+            if (this.#continueLoad()) this.#publishLoadFailure(detail, phase);
+          },
+          ignoredKey: () => {
+            if (this.#continueLoad()) warnIgnoredKey(this.ownerDocument);
+          },
+          rootCommitted: (sref, entryId) => {
+            this.#committedRoot = { sref, entryId };
+          },
+        },
       },
       true,
     )
       .then(() => {
         if (this.#initial === active) this.#initial = undefined;
       })
-      .catch((error: unknown) => {
-        if (this.#initial !== active) return;
+      .catch(async (error: unknown) => {
+        const signal = active.controller.signal;
+        if (this.#initial !== active || signal.aborted || !this.#continueLoad())
+          return;
+        const detail = await componentLoadErrorDetail(
+          readerLoadCause(error),
+          requestedRoot,
+          signal,
+          active.sourceProgress.received,
+        );
+        if (this.#initial !== active || signal.aborted || !this.#continueLoad())
+          return;
         this.#initial = undefined;
-        if (active.controller.signal.aborted) return;
         this.#setRootLoading(false);
-        this.#publishError(error, requestedRoot);
+        this.#publishLoadFailure(detail, "root");
       });
   }
 
@@ -927,15 +950,14 @@ export class SefariaReader extends SefariaElement {
     this.#rootPresentation = presentation;
     try {
       await controller.replaceRoot(this.#sourceRequest(sref), { presentation });
+    } catch (error) {
       if (
         this.#controller === controller &&
-        this.#requestedRoot === sref &&
-        this.#rootPresentation === presentation
+        this.#rootPresentation === presentation &&
+        this.#continueLoad()
       ) {
-        this.#publishRootTaskError(controller, sref);
+        this.#publishError(error, sref);
       }
-    } catch (error) {
-      this.#publishError(error, sref);
     } finally {
       if (this.#rootPresentation === presentation) {
         this.#rootPresentation = undefined;
@@ -973,22 +995,14 @@ export class SefariaReader extends SefariaElement {
     const requestedRoot = this.#requestedRoot;
     try {
       await controller.resume(suspension);
-      if (
-        suspension.kind === "root" &&
-        this.#controller === controller &&
-        this.#requestedRoot === requestedRoot
-      ) {
-        this.#publishRootTaskError(controller, requestedRoot);
-      }
     } catch (error) {
-      this.#publishError(error, this.#requestedRoot);
-    }
-  }
-
-  #publishRootTaskError(controller: ReaderController, sref: string): void {
-    const task = controller.snapshot.task;
-    if (task.state === "error") {
-      this.#publishError(task.cause ?? new Error(task.message), sref);
+      if (
+        this.#controller === controller &&
+        this.#requestedRoot === requestedRoot &&
+        this.#continueLoad()
+      ) {
+        this.#publishError(error, requestedRoot);
+      }
     }
   }
 
@@ -997,10 +1011,40 @@ export class SefariaReader extends SefariaElement {
     this.#disposeController();
     this.#controller = controller;
     this.#unbind = bindReaderController(this, controller);
+    let entryId: string | undefined;
     this.#errorUnsubscribe = controller.subscribe((snapshot) => {
-      this.#setReaderError(
-        snapshot.task.state === "error" ? snapshot.task.message : undefined,
-      );
+      const { currentEntryId, selectedTarget, connections } = snapshot.reader;
+      if (
+        entryId !== currentEntryId ||
+        snapshot.task.state === "loading-source" ||
+        snapshot.task.state === "loading-connections" ||
+        this.#failure?.kind === "action"
+      ) {
+        this.#setFailure(undefined);
+      }
+      entryId = currentEntryId;
+      if (this.#retainedConnections?.sref !== selectedTarget?.ref) {
+        this.#retainedConnections = undefined;
+      }
+      if (
+        selectedTarget !== undefined &&
+        connections?.state === "component" &&
+        (connections.viewModel.state === "data" ||
+          connections.viewModel.state === "empty")
+      ) {
+        this.#retainedConnections = {
+          sref: selectedTarget.ref,
+          viewModel: connections.viewModel,
+        };
+      }
+      // When a load failed, the controller calls `failed` next, which replaces this with the load's details.
+      if (this.#failure === undefined && snapshot.task.state === "error") {
+        this.#setFailure({
+          kind: "action",
+          visitorMessage: GENERAL_LOAD_MESSAGE,
+          developerMessage: snapshot.task.message,
+        });
+      }
       this.#setRootLoading(snapshot.task.state === "loading-source");
     });
   }
@@ -1049,12 +1093,14 @@ export class SefariaReader extends SefariaElement {
     this.#initial = undefined;
     this.#disposeController();
     this.#requestedRoot = "";
+    this.#committedRoot = undefined;
+    this.#retainedConnections = undefined;
     this.#sourceOverride = undefined;
     this.#suspension = undefined;
     this.#resumeInitial = false;
     this.#rootPresentation = undefined;
     this.#declarativeActive = false;
-    this.#setReaderError(undefined);
+    this.#setFailure(undefined);
     this.#setRootLoading(false);
     setPreparedState(this, undefined);
   }
@@ -1069,14 +1115,51 @@ export class SefariaReader extends SefariaElement {
   }
 
   #publishError(error: unknown, sref: string): void {
-    this.#setReaderError(
-      error instanceof Error ? error.message : "Reader loading failed.",
-    );
+    this.#publishLoadFailure({ error, sref }, "root");
+  }
+
+  #continueLoad(): boolean {
+    if (!this.isConnected) return false;
+    if (this.#matchesRequestInputs?.()) return true;
+    this.#abandonStaleLoad();
+    return false;
+  }
+
+  /** Forces a new load, even if the host restores the abandoned inputs before Lit updates. */
+  #abandonStaleLoad(): void {
+    this.#matchesRequestInputs = undefined;
+    this.requestUpdate();
+  }
+
+  get #visibleViewModel(): ReaderViewModel | undefined {
+    return this.#failure?.kind === "load" && this.#failure.hidesPassage
+      ? undefined
+      : this.#viewModel;
+  }
+
+  #publishLoadFailure(
+    detail: SefariaComponentErrorDetail,
+    phase: ReaderLoadPhase,
+  ): void {
+    const message = componentLoadMessage(detail);
+    const committed = this.#committedRoot;
+    this.#setFailure({
+      kind: "load",
+      phase,
+      visitorMessage:
+        phase === "navigation" ? `${detail.sref}: ${message}` : message,
+      developerMessage:
+        detail.error instanceof Error ? detail.error.message : message,
+      hidesPassage:
+        phase === "root" &&
+        (committed?.sref !== detail.sref ||
+          committed.entryId !== this.#viewModel?.currentEntryId),
+    });
     this.dispatchEvent(
       new CustomEvent("sefaria-reader-error", {
         bubbles: true,
         composed: true,
-        detail: { error, sref },
+        detail,
       }),
     );
   }
@@ -1103,7 +1186,7 @@ export class SefariaReader extends SefariaElement {
     ></sefaria-source-card>`;
   }
 
-  #connections(viewModel: ReaderViewModel): TemplateResult {
+  #connections(viewModel: ReaderViewModel): TemplateResult | typeof nothing {
     const connections = viewModel.connections;
     if (connections === undefined) {
       return html`<p class="unavailable" role="status">
@@ -1111,6 +1194,21 @@ export class SefariaReader extends SefariaElement {
       </p>`;
     }
     if (connections.state === "unavailable") {
+      if (
+        connections.reason === "failed" &&
+        this.#failure?.kind === "load" &&
+        this.#failure.phase === "connections"
+      ) {
+        const retained = this.#retainedConnections;
+        return retained === undefined
+          ? nothing
+          : html`<sefaria-connections-panel
+              ${prepared(retained.viewModel)}
+              ${readOnlyConnections()}
+              .showPreviews=${this.showConnectionPreviews}
+              .vocalizationMode=${this.vocalizationMode}
+            ></sefaria-connections-panel>`;
+      }
       return html`<p
         class="unavailable"
         role=${connections.reason === "failed" ? "alert" : "status"}
@@ -1200,9 +1298,9 @@ export class SefariaReader extends SefariaElement {
     return getPreparedState<ReaderViewModel>(this);
   }
 
-  #setReaderError(error: string | undefined): void {
-    if (this.#readerError === error) return;
-    this.#readerError = error;
+  #setFailure(failure: ReaderFailure | undefined): void {
+    if (this.#failure === failure) return;
+    this.#failure = failure;
     this.requestUpdate();
   }
 

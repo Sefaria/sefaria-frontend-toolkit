@@ -116,6 +116,14 @@ A local Connections Panel page or category error does not discard an otherwise v
 
 A successful load with `x-sefaria-key-status: not_accepted` warns once per page without an error event. A failed load reports the header in the event instead.
 
+### Reader loads
+
+A failed link click within Reader leaves the current passage and history intact and names the failed destination in the alert. When a failed change to `sref` hides the previous entry, `selectedRef` and `currentEntryId` are undefined, and `canGoBack` and `historyTruncated` are false. Connections kept after a failed reload stay readable, with their controls disabled.
+
+Whitespace around a Reader `sref` does not replace the entry or start a load. An empty starting response, or an empty passage opened from a connection, shows the Source Card's absence message without an error event or a connections request. The opened passage is a new history entry.
+
+Presentation changes do not clear a current load's progress or failure. Changing the category or page of captured connections does not interrupt a pending source load or prevent it from resuming after reconnect.
+
 ## Public and private API
 
 The root entry registers all five elements. The DOM-free `./data-source` entry exposes data-source configuration and types. Component subpaths expose component-specific raw request/selection types. `./reader` exposes shared raw source qualification, browser data-source construction, and resolved-source records. `./reader-session` remains a supported advanced DOM-free semantic/raw facade.

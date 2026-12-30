@@ -536,11 +536,126 @@ test("clears full loading when an initial load is aborted and its replacement fa
   expect(document.querySelector("#status")?.textContent).toBe(
     "Micah 6:8 could not be opened.",
   );
-  expect(document.querySelector("#host-error")?.textContent).toBe(
-    "Initial source unavailable.",
-  );
+  expect(
+    reader.shadowRoot?.querySelector('[role="alert"]')?.textContent,
+  ).toContain("This content couldn't be loaded.");
   demo.dispose();
 });
+
+test("the controlled Reader completes an empty passage without enabling bookmarking", async () => {
+  const body = sourcePayload("Micah 6:8", "Micah 6:8");
+  body.versions = [];
+  body.available_versions = [];
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json(body));
+  const demo = startControlledReader(
+    document,
+    createSefariaClient({ cache: false, fetch }),
+  );
+  try {
+    const navigation = demo.navigate("Micah 6:8");
+    await vi.waitFor(() =>
+      expect(document.querySelector("#status")?.textContent).toBe(
+        "No text to show for Micah 6:8.",
+      ),
+    );
+    await navigation;
+    const reader = document.querySelector<SefariaReader>("sefaria-reader")!;
+    expect(reader.status).toBe("empty");
+    expect(
+      reader.querySelector<HTMLButtonElement>('[slot="toolbar-actions"]')
+        ?.disabled,
+    ).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally {
+    demo.dispose();
+  }
+});
+
+test("the controlled Reader settles after opening an empty passage and going back", async () => {
+  const empty = sourcePayload("Micah 7", "Micah 7");
+  empty.versions = [];
+  empty.available_versions = [];
+  const demo = startControlledReader(
+    document,
+    createSefariaClient({
+      cache: false,
+      fetch: async (input) => {
+        const request = input instanceof Request ? input : new Request(input);
+        if (path(request).startsWith("/api/links/")) return Response.json([]);
+        return Response.json(
+          path(request) === "/api/v3/texts/Micah 7"
+            ? empty
+            : sourcePayload("Micah 6:8", "Micah 6:8"),
+        );
+      },
+    }),
+  );
+  try {
+    await demo.navigate("Micah 6:8");
+    const reader = document.querySelector<SefariaReader>("sefaria-reader")!;
+    reader.dispatchEvent(
+      new CustomEvent("sefaria-reader-connection-select", {
+        detail: { originEntryId: reader.currentEntryId, targetRef: "Micah 7" },
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(document.querySelector("#status")?.textContent).toBe(
+        "No text to show for Micah 7.",
+      ),
+    );
+    expect(
+      reader.querySelector<HTMLButtonElement>('[slot="toolbar-actions"]')
+        ?.disabled,
+    ).toBe(true);
+    reader.shadowRoot!.querySelector<HTMLButtonElement>(".back")!.click();
+    await vi.waitFor(() =>
+      expect(document.querySelector("#status")?.textContent).toBe(
+        "Showing Micah 6:8.",
+      ),
+    );
+    expect(
+      reader.querySelector<HTMLButtonElement>('[slot="toolbar-actions"]')
+        ?.disabled,
+    ).toBe(false);
+  } finally {
+    demo.dispose();
+  }
+});
+
+test.each(["text", "links"])(
+  "the controlled Reader keeps HTTP 400 %s diagnostics out of visitor copy",
+  async (phase) => {
+    const privateMessage = "Internal parameter diagnostic.";
+    const demo = startControlledReader(
+      document,
+      createSefariaClient({
+        cache: false,
+        fetch: async (input) => {
+          const request = input instanceof Request ? input : new Request(input);
+          if (phase === "links" && path(request) === "/api/v3/texts/Micah 6:8")
+            return Response.json(sourcePayload("Micah 6:8", "Micah 6:8"));
+          return Response.json(
+            { error: privateMessage, ref: "Micah 6:8" },
+            { status: 400 },
+          );
+        },
+      }),
+    );
+    try {
+      await demo.navigate("Micah 6:8");
+      const reader = document.querySelector<SefariaReader>("sefaria-reader")!;
+      await vi.waitFor(() => {
+        expect(reader.status).toBe("error");
+        expect(
+          reader.shadowRoot?.querySelector('[role="alert"]')?.textContent,
+        ).toContain("This content couldn't be loaded (HTTP 400).");
+      });
+      expect(document.body.textContent).not.toContain(privateMessage);
+    } finally {
+      demo.dispose();
+    }
+  },
+);
 
 test("replaces an external root on one persistent controlled Reader", async () => {
   const requests: string[] = [];
@@ -610,12 +725,14 @@ test("replaces an external root on one persistent controlled Reader", async () =
   await failed;
   await reader.updateComplete;
   expect(reader.status).toBe("error");
-  expect(bookmark.disabled).toBe(false);
-  expect(reader.currentEntryId).toBe("entry-1");
-  expect(reader.selectedRef).toBe("Micah 6:8");
-  expect(document.querySelector("#host-error")?.textContent).toBe(
-    "Source unavailable.",
+  expect(bookmark.disabled).toBe(true);
+  expect(reader.shadowRoot?.querySelector("sefaria-source-card")).toBeNull();
+  expect(document.querySelector("#status")?.textContent).toBe(
+    "Rashi on Micah 6:8:1 could not be opened.",
   );
+  expect(
+    reader.shadowRoot?.querySelector('[role="alert"]')?.textContent,
+  ).toContain("This content couldn't be loaded.");
   expect(document.querySelector<HTMLInputElement>('[name="tref"]')?.value).toBe(
     "Micah 6:8",
   );
