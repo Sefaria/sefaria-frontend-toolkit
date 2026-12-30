@@ -165,7 +165,10 @@ export function createLiveDemoRunner<TRequest>(
       const status = await options.load(request, current.signal);
       if (active !== current || current.signal.aborted) return;
       options.requestState.dataset.state = status;
-      options.requestState.textContent = `${requestLabel} produced ${status}.`;
+      options.requestState.textContent =
+        status === "error"
+          ? `${requestLabel} could not complete.`
+          : `${requestLabel} produced ${status}.`;
     } catch (error) {
       if (active !== current || current.signal.aborted) return;
       options.requestState.dataset.state = "error";

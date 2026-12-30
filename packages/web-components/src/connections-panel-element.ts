@@ -1,4 +1,4 @@
-import { related, type CoreLinkResponse } from "@sefaria/api-client";
+import type { CoreLinkResponse } from "@sefaria/api-client";
 import { css, html, nothing, type PropertyValues } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
@@ -6,9 +6,20 @@ import type { VocalizationMode } from "@sefaria/text-transform";
 import type { SefariaDataSource } from "./data-source.js";
 import { resolveSefariaDataSource } from "./data-source-state.js";
 import { optionalStringConverter } from "./attribute-converters.js";
-import { validateSuppliedComponentData } from "./component-controller.js";
-import { createConnectionsQuery } from "./connections-request.js";
-import { getPreparedState, setPreparedState } from "./prepared-state.js";
+import { acquireConnectionsResponse } from "./connections-request.js";
+import {
+  ComponentResponseError,
+  captureLoadInputs,
+  componentLoadErrorDetail,
+  componentLoadMessage,
+  warnIgnoredKey,
+  type ComponentLoadResponse,
+} from "./load-errors.js";
+import {
+  getPreparedState,
+  setPreparedState,
+  usesReadOnlyConnections,
+} from "./prepared-state.js";
 import {
   SefariaElement,
   type SefariaElementStatus,
@@ -18,11 +29,22 @@ import type {
   ConnectionsRequest,
   ConnectionsViewModel,
 } from "./connections-panel.js";
-import { createConnectionsViewModel } from "./connections-panel.js";
+import {
+  createConnectionsViewModel,
+  validateConnectionsProjection,
+} from "./connections-panel.js";
 import {
   assertVocalizationMode,
   deriveSafeHtmlDisplay,
 } from "./vocalization-display.js";
+
+const loadInputs = ["sref", "source", "withText"] as const;
+
+interface ConnectionsCapture {
+  readonly payload: CoreLinkResponse;
+  readonly request: ConnectionsRequest;
+  readonly ignoredKey: boolean;
+}
 
 /**
  * Lists the commentaries and other texts that Sefaria connects to a reference. It groups them by category.
@@ -36,8 +58,8 @@ import {
  * @eventDetail sefaria-connections-page-change - `page` is the zero-based page number.
  * @fires sefaria-connection-select - Reports that a reader selected one connected reference. Call `preventDefault()` to do nothing. The panel has no default action for this event.
  * @eventDetail sefaria-connection-select - `id` is the connection's ID. `targetRef` is the connected text's reference.
- * @fires sefaria-connections-panel-error - Reports a failure while loading or validating data from `sref`.
- * @eventDetail sefaria-connections-panel-error - `error` is the original failure. `sref` is the reference that was loading.
+ * @fires sefaria-connections-panel-error - Reports a failure while loading or validating data from `sref`. See [error event details](/help/troubleshoot-a-page.md#error-event-details).
+ * @eventDetail sefaria-connections-panel-error - SefariaComponentErrorDetail
  */
 export class SefariaConnectionsPanel extends SefariaElement {
   /** Declarative data, request selection, and presentation properties. */
@@ -141,13 +163,7 @@ export class SefariaConnectionsPanel extends SefariaElement {
   #displayViewModel: ConnectionsViewModel | undefined;
   #displayMode: VocalizationMode | undefined;
   #displayHtml = new Map<string, string>();
-  #capture:
-    | {
-        readonly payload: CoreLinkResponse;
-        readonly status: 200 | 400;
-        readonly request: ConnectionsRequest;
-      }
-    | undefined;
+  #capture: ConnectionsCapture | undefined;
   #active:
     | {
         readonly id: number;
@@ -157,9 +173,8 @@ export class SefariaConnectionsPanel extends SefariaElement {
   #nextOperationId = 1;
   #declarativeActive = false;
   #resumeOnConnect = false;
-  #committedViewModel: ConnectionsViewModel | undefined;
   #ownedViewModel: ConnectionsViewModel | undefined;
-  #statusOverride: SefariaElementStatus | undefined;
+  #loadAlert: string | undefined;
 
   constructor() {
     super();
@@ -197,15 +212,11 @@ export class SefariaConnectionsPanel extends SefariaElement {
 
   /** Loading state: `"empty"`, `"loading"`, `"ready"` or `"error"`. */
   get status(): SefariaElementStatus {
-    return this.#statusOverride ?? statusOf(this.#viewModel);
+    return this.#loadAlert === undefined ? statusOf(this.#viewModel) : "error";
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
-    if (
-      changed.has("sref") ||
-      changed.has("source") ||
-      changed.has("withText")
-    ) {
+    if (loadInputs.some((key) => changed.has(key))) {
       this.#resumeOnConnect = false;
       this.#reconcile();
     } else if (changed.has("category") || changed.has("page")) {
@@ -217,15 +228,25 @@ export class SefariaConnectionsPanel extends SefariaElement {
     assertVocalizationMode(this.vocalizationMode);
     const vm = this.#viewModel;
     if (!vm) return nothing;
-    if (vm.state === "error") return html`<p role="alert">${vm.message}</p>`;
+    const readOnly = usesReadOnlyConnections(this);
+    const alert =
+      this.#loadAlert === undefined
+        ? nothing
+        : html`<p role="alert">${this.#loadAlert}</p>`;
+    if (vm.state === "error")
+      return html`${alert}
+        <p role="alert">${vm.message}</p>`;
     if (vm.state !== "data")
-      return html`<p role="status" aria-live="polite">${vm.message}</p>`;
+      return html`${alert}
+        <p role="status" aria-live="polite">${vm.message}</p>`;
     return html`
+      ${alert}
       <h2>Connections for ${vm.reference}</h2>
       <nav aria-label="Connection categories">
         <button
           type="button"
           aria-pressed=${vm.category === null}
+          ?disabled=${readOnly}
           @click=${() => this.#emit("sefaria-connections-category-change", { category: null })}
         >
           Overview
@@ -235,6 +256,7 @@ export class SefariaConnectionsPanel extends SefariaElement {
             html`<button
               type="button"
               aria-pressed=${vm.category === category.id}
+              ?disabled=${readOnly}
               @click=${() => this.#emit("sefaria-connections-category-change", { category: category.id })}
             >
               ${category.id} (${category.count})
@@ -246,6 +268,7 @@ export class SefariaConnectionsPanel extends SefariaElement {
           ? html`<p>Preview text was not requested.</p>
               <button
                 type="button"
+                ?disabled=${readOnly}
                 @click=${() => this.#emit("sefaria-connections-preview-request", {})}
               >
                 Load previews
@@ -268,21 +291,21 @@ export class SefariaConnectionsPanel extends SefariaElement {
               <nav aria-label="Connection pages">
                 <button
                   type="button"
-                  ?disabled=${vm.page === 0}
+                  ?disabled=${readOnly || vm.page === 0}
                   @click=${() => this.#emit("sefaria-connections-page-change", { page: 0 })}
                 >
                   First page
                 </button>
                 <button
                   type="button"
-                  ?disabled=${vm.page === 0}
+                  ?disabled=${readOnly || vm.page === 0}
                   @click=${() => this.#emit("sefaria-connections-page-change", { page: vm.page - 1 })}
                 >
                   Previous
                 </button>
                 <button
                   type="button"
-                  ?disabled=${(vm.page + 1) * vm.pageSize >= vm.total}
+                  ?disabled=${readOnly || (vm.page + 1) * vm.pageSize >= vm.total}
                   @click=${() => this.#emit("sefaria-connections-page-change", { page: vm.page + 1 })}
                 >
                   More
@@ -300,6 +323,7 @@ export class SefariaConnectionsPanel extends SefariaElement {
         class="open"
         type="button"
         aria-label=${`Open ${entry.targetRef} in context`}
+        ?disabled=${usesReadOnlyConnections(this)}
         @click=${() => this.#emit("sefaria-connection-select", { id: entry.id, targetRef: entry.targetRef })}
       >
         <span lang="en" dir="ltr">${entry.targetRef}</span
@@ -346,6 +370,7 @@ export class SefariaConnectionsPanel extends SefariaElement {
       composed: true,
       cancelable: true,
     });
+    const { source, withText: alreadyTried } = this;
     this.dispatchEvent(event);
     const capture = this.#capture;
     if (capture === undefined) return;
@@ -362,7 +387,15 @@ export class SefariaConnectionsPanel extends SefariaElement {
         name === "sefaria-connections-preview-request" &&
         capture.request.withText === false
       ) {
-        this.withText = true;
+        if (
+          this.#active !== undefined ||
+          capture.request.tref !== this.sref.trim() ||
+          source !== this.source
+        )
+          return;
+        // After a failed attempt withText is already true, so Lit would not see a change.
+        if (alreadyTried && this.withText) this.#reconcile();
+        else this.withText = true;
       }
     });
   }
@@ -404,126 +437,106 @@ export class SefariaConnectionsPanel extends SefariaElement {
     request: ConnectionsRequest,
     active: { readonly id: number; readonly controller: AbortController },
   ): Promise<void> {
+    const signal = active.controller.signal;
+    const matchesInputs = captureLoadInputs(this, loadInputs);
+    const isCurrent = () =>
+      this.#active === active &&
+      this.isConnected &&
+      !signal.aborted &&
+      matchesInputs();
+    let received: ComponentLoadResponse | undefined;
     try {
-      const source = resolveSefariaDataSource(this.source);
-      if (source.kind === "disabled") {
-        throw new Error("Sefaria data loading is disabled.");
+      const response = await acquireConnectionsResponse(
+        resolveSefariaDataSource(this.source),
+        request,
+        signal,
+      );
+      received = response;
+      if (!isCurrent()) return;
+      if (response.status !== 200 || !Array.isArray(response.payload)) {
+        throw new ComponentResponseError("api-error", response);
       }
-      const response =
-        source.kind === "client"
-          ? await this.#loadFromClient(
-              request,
-              source.client,
-              active.controller.signal,
-            )
-          : await this.#loadFromDataLoader(
-              request,
-              source.loader,
-              active.controller.signal,
-            );
-      if (this.#active !== active) return;
-      this.#captureAndProject(response.payload, response.status, request);
-      if (this.#active !== active) return;
+      const capture = {
+        payload: structuredClone(response.payload),
+        request: Object.freeze({ ...request }),
+        ignoredKey: response.keyStatus === "not_accepted",
+      };
+      const { viewModel, projectionError } = this.#projectCapture(capture);
+      if (viewModel.state === "error") throw new Error(viewModel.message);
+      if (!isCurrent()) return;
       this.#active = undefined;
+      this.#capture = capture;
+      this.#publishCapture(capture, projectionError ?? viewModel);
     } catch (error) {
-      if (this.#active !== active) return;
+      if (!isCurrent()) return;
+      const detail = await componentLoadErrorDetail(
+        error,
+        request.tref,
+        signal,
+        received,
+      );
+      if (!isCurrent()) return;
       this.#active = undefined;
-      if (active.controller.signal.aborted) return;
-      this.#publishDataSourceFailure(error, "Links loading failed.");
+      this.#publishDataSourceFailure(
+        request.tref,
+        componentLoadMessage(detail),
+      );
       this.dispatchEvent(
         new CustomEvent("sefaria-connections-panel-error", {
           bubbles: true,
           composed: true,
-          detail: { error, sref: request.tref },
+          detail,
         }),
       );
     }
   }
 
-  async #loadFromClient(
-    request: ConnectionsRequest,
-    client: Extract<SefariaDataSource, { kind: "client" }>["client"],
-    signal: AbortSignal,
-  ): Promise<{ readonly payload: unknown; readonly status: number }> {
-    const result = await related.getLinks({
-      client,
-      path: { tref: request.tref },
-      query: createConnectionsQuery(request),
-      signal,
-    });
-    if (result.data !== undefined) {
-      return { payload: result.data, status: 200 };
-    }
-    if (result.error !== undefined && result.response.status === 400) {
-      return { payload: result.error, status: 400 };
-    }
-    throw new Error(
-      `The links request failed with HTTP ${result.response.status}.`,
-    );
-  }
-
-  async #loadFromDataLoader(
-    request: ConnectionsRequest,
-    loader: Extract<SefariaDataSource, { kind: "custom" }>["loader"],
-    signal: AbortSignal,
-  ): Promise<{ readonly payload: unknown; readonly status: number }> {
-    if (loader.getLinks === undefined) {
-      throw new Error("The selected data source does not support links.");
-    }
-    return await loader.getLinks(
-      {
-        sref: request.tref,
-        withText: request.withText !== false,
-      },
-      signal,
-    );
-  }
-
-  #captureAndProject(
-    payload: unknown,
-    status: number,
-    request: ConnectionsRequest,
-  ): void {
-    if (status !== 200 && status !== 400) {
-      throw new Error(`Unsupported links response status ${status}.`);
-    }
-    const validated = validateSuppliedComponentData<CoreLinkResponse>(
-      { method: "GET", path: "/api/links/{tref}", status },
-      payload,
-    );
-    this.#capture = {
-      payload: structuredClone(validated),
-      status,
-      request: Object.freeze({ ...request }),
+  #projectCapture(capture: ConnectionsCapture): {
+    viewModel: ConnectionsViewModel;
+    projectionError?: ConnectionsViewModel;
+  } {
+    const projection = {
+      ...(this.category === undefined ? {} : { category: this.category }),
+      page: this.page,
     };
-    this.#reproject();
+    try {
+      validateConnectionsProjection(projection);
+    } catch (error) {
+      return {
+        viewModel: createConnectionsViewModel(capture.payload, capture.request),
+        projectionError: {
+          state: "error",
+          errorKind: "projection",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Connections could not be displayed.",
+        },
+      };
+    }
+    return {
+      viewModel: createConnectionsViewModel(
+        capture.payload,
+        capture.request,
+        projection,
+      ),
+    };
   }
 
   #reproject(): void {
     const capture = this.#capture;
-    if (capture === undefined) return;
-    try {
-      this.#commit(
-        createConnectionsViewModel(
-          capture.payload,
-          capture.request,
-          {
-            ...(this.category === undefined ? {} : { category: this.category }),
-            page: this.page,
-          },
-          capture.status,
-        ),
-      );
-    } catch (error) {
-      this.#commit({
-        state: "error",
-        errorKind: "projection",
-        message:
-          error instanceof Error
-            ? error.message
-            : "Connections could not be displayed.",
-      });
-    }
+    if (
+      capture === undefined ||
+      capture.request.tref !== this.sref.trim() ||
+      this.#active !== undefined
+    )
+      return;
+    const { viewModel, projectionError } = this.#projectCapture(capture);
+    this.#publishCapture(
+      capture,
+      projectionError ?? viewModel,
+      this.#loadAlert,
+    );
   }
 
   #cancelActive(message: string): void {
@@ -537,33 +550,45 @@ export class SefariaConnectionsPanel extends SefariaElement {
     return getPreparedState<ConnectionsViewModel>(this);
   }
 
-  #publish(viewModel: ConnectionsViewModel | undefined): void {
-    this.#statusOverride = undefined;
+  #publish(
+    viewModel: ConnectionsViewModel | undefined,
+    loadAlert?: string,
+  ): void {
+    this.#loadAlert = loadAlert;
     this.#ownedViewModel = viewModel;
     setPreparedState(this, viewModel);
   }
 
-  #commit(viewModel: ConnectionsViewModel): void {
-    this.#committedViewModel = viewModel;
-    this.#publish(viewModel);
+  #publishCapture(
+    capture: ConnectionsCapture,
+    viewModel: ConnectionsViewModel,
+    loadAlert?: string,
+  ): void {
+    this.#publish(viewModel, loadAlert);
+    if (
+      viewModel.state !== "error" &&
+      loadAlert === undefined &&
+      capture.ignoredKey
+    )
+      warnIgnoredKey(this.ownerDocument);
   }
 
   #clear(): void {
     this.#capture = undefined;
-    this.#committedViewModel = undefined;
     if (this.#viewModel === this.#ownedViewModel) this.#publish(undefined);
     this.#ownedViewModel = undefined;
   }
 
-  #publishDataSourceFailure(error: unknown, fallback: string): void {
-    this.#statusOverride = "error";
-    const viewModel = this.#committedViewModel ?? {
-      state: "error",
-      errorKind: "load",
-      message: error instanceof Error ? error.message : fallback,
-    };
-    this.#ownedViewModel = viewModel;
-    setPreparedState(this, viewModel);
+  #publishDataSourceFailure(sref: string, message: string): void {
+    if (this.#capture?.request.tref === sref) {
+      const { viewModel, projectionError } = this.#projectCapture(
+        this.#capture,
+      );
+      this.#publish(projectionError ?? viewModel, message);
+    } else {
+      this.#capture = undefined;
+      this.#publish({ state: "error", errorKind: "load", message });
+    }
   }
 }
 

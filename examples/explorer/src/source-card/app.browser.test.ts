@@ -32,10 +32,7 @@ beforeEach(() => {
       <select name="sideOrder"><option value="primary-first">Primary</option><option value="translation-first">Translation</option></select>
     </form>
     <p id="request-state"></p>
-    <p id="host-error" hidden></p>
-    <div id="source-card-content">
-      <sefaria-source-card id="source-card-result"></sefaria-source-card>
-    </div>
+    <sefaria-source-card id="source-card-result"></sefaria-source-card>
   `;
 });
 
@@ -153,7 +150,7 @@ test("enables selection and reports the real component event", () => {
   expect(loader).not.toHaveBeenCalled();
 });
 
-test("restores committed content after a transport failure", async () => {
+test("hides the previous reference after a transport failure", async () => {
   let rejectSecond!: (reason: unknown) => void;
   const loader = vi.fn<SourceCardLoader>(async () => {
     if (loader.mock.calls.length === 1) return response("First");
@@ -164,7 +161,7 @@ test("restores committed content after a transport failure", async () => {
   const demo = startSourceCardLiveDemo(document, sourceFromLoader(loader));
 
   await demo.loadCurrentRequest();
-  const committed = resultElement().shadowRoot?.textContent;
+  expect(resultElement().shadowRoot?.querySelector(".item")).not.toBeNull();
   const form = document.querySelector<HTMLFormElement>("#source-card-form");
   const tref = form?.elements.namedItem("tref");
   if (!(tref instanceof HTMLInputElement)) {
@@ -176,29 +173,43 @@ test("restores committed content after a transport failure", async () => {
   rejectSecond(new Error("Network unavailable."));
   await failedLoad;
 
-  expect(resultElement().shadowRoot?.textContent).toBe(committed);
+  expect(resultElement().shadowRoot?.querySelector(".item")).toBeNull();
+  expect(
+    resultElement().shadowRoot?.querySelector('[role="alert"]')?.textContent,
+  ).toContain("This content couldn't be loaded.");
   expect(resultElement().status).toBe("error");
   expect(requestState().dataset.state).toBe("error");
-  expect(document.querySelector<HTMLElement>("#host-error")?.textContent).toBe(
-    "Network unavailable.",
-  );
 });
 
-test("hides an initial loading placeholder after a transport failure", async () => {
-  const loader = vi.fn<SourceCardLoader>(async () => {
-    throw new Error("Network unavailable.");
-  });
-  const demo = startSourceCardLiveDemo(document, sourceFromLoader(loader));
+test("keeps an API error's private text out of the page", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const demo = startSourceCardLiveDemo(
+    document,
+    sourceFromLoader(
+      vi.fn<SourceCardLoader>(async () => ({
+        status: 403,
+        payload: {
+          error: "Private key message.",
+          code: "origin_not_allowed",
+          help: "https://developers.sefaria.org/",
+        },
+      })),
+    ),
+  );
 
   await demo.loadCurrentRequest();
 
-  const resultContent = document.querySelector<HTMLElement>(
-    "#source-card-content",
-  );
-  if (!resultContent) throw new Error("The source-card content is missing.");
-  expect(resultContent.hidden).toBe(true);
-  expect(getComputedStyle(resultContent).display).toBe("none");
+  const alert = resultElement().shadowRoot?.querySelector('[role="alert"]');
+  expect(alert?.textContent).toContain("this site's setup (HTTP 403)");
+  expect(alert?.checkVisibility()).toBe(true);
+  expect(document.body.innerText).not.toContain("Private key message.");
   expect(requestState().dataset.state).toBe("error");
+  expect(log).toHaveBeenCalledWith(
+    expect.objectContaining({
+      message: expect.stringContaining("Private key message."),
+    }),
+  );
+  log.mockRestore();
 });
 
 test("aborts the old operation and ignores its stale result", async () => {

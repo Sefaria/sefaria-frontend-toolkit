@@ -17,22 +17,31 @@ Each component has a `status` property with one of four values:
 - `empty`: there is nothing to show. No `sref` or `data` was given, or the response had no text.
 - `loading`: the element is fetching or preparing text.
 - `ready`: the element prepared something to show. It may be partial.
-- `error`: something failed. A first load failure shows a message. If a later reload fails, the element can keep the previous text while `status` is `error`.
-
-Check `status` first. Then use the event for the cause.
-
-The element fires `sefaria-<component>-error`, for example `sefaria-source-card-error`, when a live request or its preparation is rejected. The event's `detail` is `{ error, sref }`.
-
-For the four elements other than the Reader, a documented 400 or 404 answer and invalid supplied data show an error without that event. The Reader has no `data` property. It fires `sefaria-reader-error` when a load fails. See [When there's nothing to show](/use-components/add-the-complete-reader.md#when-there-s-nothing-to-show).
+- `error`: something failed. A failed reload of the same reference can keep the previous content alongside the message. A failed change to `sref` replaces the old content so readers do not mistake it for the new reference.
 
 There is no generic ready event, so read `status`.
+
+## Error event details
+
+Every failed load fires `sefaria-<component>-error`, for example `sefaria-source-card-error`. This includes a Reader connections failure and a links response with HTTP 200 and an `error` body. The event bubbles and crosses the component boundary. The five events share the `SefariaComponentErrorDetail` type:
+
+| Field | What it reports |
+| --- | --- |
+| `sref` | The reference that failed to load. For Reader connections, this is the selected passage. |
+| `error` | The original failure, including validation issues if available, or an error representing a documented API response. |
+| `status` | The HTTP or data loader status, when known. |
+| `body` | The original JSON body when available, including Sefaria's `error`, `code`, `help`, or `ref` if sent. Do not show this raw data to visitors. |
+| `keyStatus` | The `x-sefaria-key-status` header when the browser exposes it. Custom loaders do not provide HTTP headers. |
+
+Invalid supplied `data` still shows a validation error without firing an acquired-load event. Superseded or cancelled loads do not fire one.
 
 ```html
 <sefaria-source-card sref="Micah 6:8"></sefaria-source-card>
 <script>
   const card = document.querySelector("sefaria-source-card");
   card.addEventListener("sefaria-source-card-error", (event) => {
-    console.log(event.detail.sref, event.detail.error);
+    const { sref, error, status, body, keyStatus } = event.detail;
+    console.log({ sref, error, status, body, keyStatus });
     console.log(card.status);
   });
 </script>
@@ -57,9 +66,17 @@ There is no generic ready event, so read `status`.
 
 **What you see:** an error message from Sefaria, and `status` is `error`.
 
-**Why:** some requests get a 400 or 404 answer with a message, and the component shows that message.
+**Why:** text requests can return 404, and links requests can return HTTP 200 with an error body. The component shows Sefaria's message for those responses when it isn't blank. For a 400 or other unexpected error it shows a general message. Use the event for the detail.
 
 **Fix:** check the spelling of `sref`. Try a reference that you know works, such as `Micah 6:8`.
+
+### The API key is restricted or ignored
+
+**What you see:** a site-setup message with HTTP 403, or successful content and a warning in the browser console.
+
+**Why:** when a valid key is restricted to a different website, Sefaria returns 403. The error event carries the original `origin_not_allowed` code and help link. When Sefaria instead ignores a key and serves the request without it, a successful load warns once per page and fires no error event. A failed load reports the ignored key in `detail.keyStatus`.
+
+**Fix:** check the key and its allowed website in your [Sefaria developer settings](https://www.sefaria.org/settings/developer).
 
 ### Your supplied data is invalid
 

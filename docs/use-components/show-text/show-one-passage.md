@@ -88,11 +88,12 @@ With `translation-fallback="default"` and a missing language, the segment makes 
 | Situation | What readers see | `status` | Error event |
 | --- | --- | --- | --- |
 | Waiting for Sefaria | A loading message | `loading` | No |
-| Sefaria can't be reached | On a first load, the error message as an alert. A failed load keeps the text already showing. | `error` | `sefaria-text-segment-error` |
-| Sefaria says the text isn't a reference, or the supplied `data` is invalid | An error message | `error` | No |
+| Sefaria can't be reached | A general error message as an alert | `error` | `sefaria-text-segment-error` |
+| Sefaria says the text isn't a reference | Sefaria's own message as an alert | `error` | `sefaria-text-segment-error` |
+| The supplied `data` is invalid | An error message | `error` | No |
 | No text in your `language`, or no `sref` and no `data` | A status message, or nothing | `empty` | No |
 
-Read `status` from the element in JavaScript. It is `empty`, `loading`, `ready`, or `error`. The error event fires only when Sefaria can't be reached. It bubbles and crosses the component boundary. Its `event.detail` holds `{ error, sref }`. Invalid `data` doesn't fall back to `sref`.
+Read `status` from the element in JavaScript. It is `empty`, `loading`, `ready`, or `error`. The error event fires whenever loading `sref` fails. It bubbles and crosses the component boundary. [Error event details](/help/troubleshoot-a-page.md#error-event-details) lists what `event.detail` holds. If the same reference fails to reload, the text already showing stays beside the alert. If `sref` changed, the old text goes away. Invalid `data` doesn't fall back to `sref`.
 
 For every empty state, see [Reference › Components](/reference/components.md#sefaria-text-segment). For every event, see [Reference › Components](/reference/components.md#events).
 

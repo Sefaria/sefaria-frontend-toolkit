@@ -64,7 +64,7 @@ The panel fires five events. They bubble and cross the component boundary, so yo
 | [`sefaria-connections-page-change`](/reference/components.md#sefaria-connections-panel) | `{ page }` | A reader asks for another page. `page` counts from 0. |
 | [`sefaria-connections-preview-request`](/reference/components.md#sefaria-connections-panel) | `{}` | A reader chooses `Load previews`. |
 | [`sefaria-connection-select`](/reference/components.md#sefaria-connections-panel) | `{ id, targetRef }` | A reader opens one connection. |
-| [`sefaria-connections-panel-error`](/reference/components.md#sefaria-connections-panel) | `{ error, sref }` | Loading or checking data from `sref` failed. |
+| [`sefaria-connections-panel-error`](/reference/components.md#sefaria-connections-panel) | [Error event details](/help/troubleshoot-a-page.md#error-event-details) | Loading or checking data from `sref` failed. |
 
 You can cancel the category, page, and preview events. Calling `event.preventDefault()` stops the panel from acting itself, so your page can take over. For every event, see [Reference › Components](/reference/components.md#events). The example logs each event. Choose a category and open a connection. To try paging, choose a category with more than 20 connections, such as `Quoting Commentary (47)`, then choose More. Choose Overview to return to the summary.
 
@@ -84,11 +84,11 @@ Read `status` from the element in JavaScript. It is `empty`, `loading`, `ready`,
 | --- | --- | --- |
 | Waiting for Sefaria, with a loading message | `loading` | No |
 | Sefaria can't be reached | `error` | `sefaria-connections-panel-error` |
-| Sefaria says the text isn't a reference, with Sefaria's message | `error` | No |
+| Sefaria says the text isn't a reference, with Sefaria's message | `error` | `sefaria-connections-panel-error` |
 | No `sref`, nothing shown | `empty` | No |
 | Sefaria returns no text connections, with a message | `empty` | No |
 
-A failed load keeps the connections already showing. See [the full empty-state detail](/reference/components.md#sefaria-connections-panel). The example has a good reference, a text that isn't a reference, and an empty panel. Choose **Show each status** to log each one's status.
+If the same reference fails to reload, the connections already showing stay beside the alert. If `sref` changed, they go away. See [the full empty-state detail](/reference/components.md#sefaria-connections-panel). The example has a good reference, a text that isn't a reference, and an empty panel. Choose **Show each status** to log each one's status.
 
 <LiveEditor :code="connectionsPanelStates" title="Read status and listen for errors" />
 

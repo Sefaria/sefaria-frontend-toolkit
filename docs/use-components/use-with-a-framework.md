@@ -59,7 +59,7 @@ Each Source Card is selectable. On `sefaria-source-select`, the handler keeps `e
 Custom events bubble and cross the component boundary, so you listen for them the usual way for your framework. Source Card fires two events:
 
 - `sefaria-source-select`: a reader selected a verse. The detail is `{ position, ref }`.
-- `sefaria-source-card-error`: loading from `sref` failed. The detail is `{ error, sref }`.
+- `sefaria-source-card-error`: loading from `sref` failed. The detail includes `error` and `sref`.
 
 <span class="learn-more__label">Learn more:</span> [Component events](/reference/components.md#sefaria-source-card) {.learn-more}
 
@@ -93,13 +93,13 @@ A fresh load of each example makes one request. Re-rendering with the same value
 
 ## Loading, failure and empty states
 
-Read `status` from a ref or the element. Listen for the error event the same way as the select event. For Source Card it is `sefaria-source-card-error`, with detail `{ error, sref }`.
+Read `status` from a ref or the element. Listen for the error event the same way as the select event. For Source Card it is `sefaria-source-card-error`, with `error` and `sref` in its detail.
 
 | Situation | What readers see | `status` | Error event |
 | --- | --- | --- | --- |
 | Waiting for Sefaria | A loading message | `loading` | No |
-| Sefaria can't be reached | An error message as an alert. A card that already showed text keeps it. | `error` | `sefaria-source-card-error` |
-| Sefaria says the text isn't a reference | Sefaria's message | `error` | No |
+| Sefaria can't be reached | A general error message as an alert. If the same reference fails to reload, the text already showing stays. | `error` | `sefaria-source-card-error` |
+| Sefaria says the text isn't a reference | Sefaria's message | `error` | `sefaria-source-card-error` |
 | No `sref` and no `data` | Nothing | `empty` | No |
 
 <span class="learn-more__label">Learn more:</span> [Source Card empty states](/reference/components.md#sefaria-source-card) · [Troubleshoot a page](/help/troubleshoot-a-page.md) {.learn-more}

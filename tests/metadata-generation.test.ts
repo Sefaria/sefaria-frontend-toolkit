@@ -150,10 +150,10 @@ describe("generated public metadata", () => {
         .get("sefaria-text-segment")
         ?.events?.find((event) => event.name === "sefaria-text-segment-error"),
     ).toMatchObject({
-      description:
-        "Reports a failure while loading or validating data from `sref`.",
-      detail:
-        "`error` is the original failure. `sref` is the reference that was loading.",
+      description: expect.stringContaining(
+        "/help/troubleshoot-a-page.md#error-event-details",
+      ),
+      detail: "SefariaComponentErrorDetail",
       cancelable: false,
     });
     expect(

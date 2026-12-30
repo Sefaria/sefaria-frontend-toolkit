@@ -582,7 +582,7 @@ test("renders documented connections errors and rejects oversized captures", asy
   });
   expect(
     panel.shadowRoot?.querySelector('[role="alert"]')?.textContent,
-  ).toContain("Invalid reference.");
+  ).toContain("HTTP 400");
   cleanup();
 
   renderReaderToolResult(

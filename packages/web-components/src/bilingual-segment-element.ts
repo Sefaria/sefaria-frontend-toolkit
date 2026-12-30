@@ -13,6 +13,14 @@ import {
   type BilingualPairSideOrder,
 } from "./bilingual-pair.js";
 import { validateSuppliedComponentData } from "./component-controller.js";
+import {
+  ComponentResponseError,
+  captureLoadInputs,
+  componentLoadErrorDetail,
+  componentLoadMessage,
+  warnIgnoredKey,
+  type ComponentLoadResponse,
+} from "./load-errors.js";
 import { getPreparedState, setPreparedState } from "./prepared-state.js";
 import {
   SefariaElement,
@@ -33,6 +41,16 @@ import {
   type SelectedTextProgress,
 } from "./translation-selection.js";
 
+const loadInputs = [
+  "sref",
+  "data",
+  "source",
+  "primaryVersionTitle",
+  "translationLanguage",
+  "translationFallback",
+  "translationVersionTitle",
+] as const;
+
 /** Sides an element renders for one `contentLanguage` value. */
 export type BilingualSegmentContentLanguage = BilingualPairContentLanguage;
 
@@ -47,8 +65,8 @@ export type BilingualSegmentSideOrder = BilingualPairSideOrder;
  *
  * @data `data` takes the body of a successful `GET /api/v3/texts/{tref}` response, typed `CoreV3TextsResponse` from `@sefaria/api-client`. When `data` is defined, the element uses it instead of loading `sref`, even when it is invalid. It treats the value as a status 200 response.
  * @empty The element shows its empty state when neither side has text. Each missing side has its own message, such as `No primary text is available.` or `No translation text is available.` The element can show the response's warning for that side instead. When only one side is missing, you see the other side's text and the missing side's message. `contentLanguage` filters which sides are shown.
- * @fires sefaria-bilingual-segment-error - Reports a failure while loading or validating data from `sref`.
- * @eventDetail sefaria-bilingual-segment-error - `error` is the original failure. `sref` is the reference that was loading.
+ * @fires sefaria-bilingual-segment-error - Reports a failure while loading or validating data from `sref`. See [error event details](/help/troubleshoot-a-page.md#error-event-details).
+ * @eventDetail sefaria-bilingual-segment-error - SefariaComponentErrorDetail
  */
 export class SefariaBilingualSegment extends SefariaElement {
   /** Lit property metadata for declarative data and presentation state. */
@@ -146,8 +164,9 @@ export class SefariaBilingualSegment extends SefariaElement {
   #resumeOnConnect = false;
   #interruptedProgress: SelectedTextProgress | undefined;
   #committedViewModel: BilingualSegmentViewModel | undefined;
+  #committedRef: string | undefined;
   #ownedViewModel: BilingualSegmentViewModel | undefined;
-  #statusOverride: SefariaElementStatus | undefined;
+  #loadAlert: string | undefined;
 
   constructor() {
     super();
@@ -190,19 +209,11 @@ export class SefariaBilingualSegment extends SefariaElement {
 
   /** Loading state: `"empty"`, `"loading"`, `"ready"` or `"error"`. */
   get status(): SefariaElementStatus {
-    return this.#statusOverride ?? statusOf(this.#viewModel);
+    return this.#loadAlert === undefined ? statusOf(this.#viewModel) : "error";
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
-    if (
-      changed.has("sref") ||
-      changed.has("data") ||
-      changed.has("source") ||
-      changed.has("primaryVersionTitle") ||
-      changed.has("translationLanguage") ||
-      changed.has("translationFallback") ||
-      changed.has("translationVersionTitle")
-    ) {
+    if (loadInputs.some((key) => changed.has(key))) {
       this.#interruptedProgress = undefined;
       this.#resumeOnConnect = false;
       this.#reconcile();
@@ -224,12 +235,15 @@ export class SefariaBilingualSegment extends SefariaElement {
       case "error":
         return html`<p role="alert">${viewModel.message}</p>`;
       default:
-        return html`${renderBilingualPair(viewModel, {
-          contentLanguage: this.contentLanguage,
-          layout: this.layout,
-          sideOrder: this.sideOrder,
-          vocalizationMode: this.vocalizationMode,
-        })}`;
+        return html`${this.#loadAlert === undefined ? nothing : html`<p role="alert">${this.#loadAlert}</p>`}${renderBilingualPair(
+          viewModel,
+          {
+            contentLanguage: this.contentLanguage,
+            layout: this.layout,
+            sideOrder: this.sideOrder,
+            vocalizationMode: this.vocalizationMode,
+          },
+        )}`;
     }
   }
 
@@ -242,7 +256,7 @@ export class SefariaBilingualSegment extends SefariaElement {
       this.#declarativeActive = true;
       this.#cancelActive("Superseded by supplied bilingual-segment data.");
       try {
-        this.#commit(this.#project(this.data, 200));
+        this.#commit(this.#project(this.data));
       } catch (error) {
         this.#commit({
           state: "error",
@@ -292,6 +306,14 @@ export class SefariaBilingualSegment extends SefariaElement {
       readonly progress: SelectedTextProgress;
     },
   ): Promise<void> {
+    const signal = active.controller.signal;
+    const matchesInputs = captureLoadInputs(this, loadInputs);
+    const isCurrent = () =>
+      this.#active === active &&
+      this.isConnected &&
+      !signal.aborted &&
+      matchesInputs();
+    let received: ComponentLoadResponse | undefined;
     try {
       const request = this.#request(sref);
       const versions = serializeBilingualSegmentSelectors(request);
@@ -299,34 +321,40 @@ export class SefariaBilingualSegment extends SefariaElement {
       if (source.kind === "disabled") {
         throw new Error("Sefaria data loading is disabled.");
       }
-      const response = await acquireSelectedText(
+      received = await acquireSelectedText(
         source,
         sref,
         versions,
         request.translationLanguage,
         request.translationFallback ?? "none",
-        active.controller.signal,
+        signal,
         active.progress,
       );
-      if (this.#active !== active) return;
-      const viewModel = this.#project(
-        response.payload,
-        response.status,
-        request,
-      );
-      if (this.#active !== active) return;
+      if (!isCurrent()) return;
+      if (received.status !== 200)
+        throw new ComponentResponseError("api-error", received);
+      const viewModel = this.#project(received.payload, request);
+      if (viewModel.state === "error") throw new Error(viewModel.message);
+      if (!isCurrent()) return;
       this.#active = undefined;
-      this.#commit(viewModel);
+      this.#commit(viewModel, sref);
+      if (active.progress.ignoredKey) warnIgnoredKey(this.ownerDocument);
     } catch (error) {
-      if (this.#active !== active) return;
+      if (!isCurrent()) return;
+      const detail = await componentLoadErrorDetail(
+        error,
+        sref,
+        signal,
+        received,
+      );
+      if (!isCurrent()) return;
       this.#active = undefined;
-      if (active.controller.signal.aborted) return;
-      this.#publishDataSourceFailure(error, "Bilingual text loading failed.");
+      this.#publishDataSourceFailure(sref, componentLoadMessage(detail));
       this.dispatchEvent(
         new CustomEvent("sefaria-bilingual-segment-error", {
           bubbles: true,
           composed: true,
-          detail: { error, sref },
+          detail,
         }),
       );
     }
@@ -334,23 +362,8 @@ export class SefariaBilingualSegment extends SefariaElement {
 
   #project(
     payload: unknown,
-    status: number,
     request?: BilingualSegmentRequest,
   ): BilingualSegmentViewModel {
-    if (status === 400 || status === 404) {
-      const validated = validateSuppliedComponentData<{
-        readonly error: string;
-      }>({ method: "GET", path: "/api/v3/texts/{tref}", status }, payload);
-      return {
-        state: "error",
-        errorKind: "http",
-        status,
-        message: validated.error,
-      };
-    }
-    if (status !== 200) {
-      throw new Error(`Unsupported text response status ${status}.`);
-    }
     const validated = validateSuppliedComponentData<CoreV3TextsResponse>(
       { method: "GET", path: "/api/v3/texts/{tref}", status: 200 },
       payload,
@@ -391,31 +404,33 @@ export class SefariaBilingualSegment extends SefariaElement {
   }
 
   #publish(viewModel: BilingualSegmentViewModel | undefined): void {
-    this.#statusOverride = undefined;
+    this.#loadAlert = undefined;
     this.#ownedViewModel = viewModel;
     setPreparedState(this, viewModel);
   }
 
-  #commit(viewModel: BilingualSegmentViewModel): void {
+  #commit(viewModel: BilingualSegmentViewModel, sref?: string): void {
     this.#committedViewModel = viewModel;
+    this.#committedRef = sref;
     this.#publish(viewModel);
   }
 
   #clear(): void {
     this.#committedViewModel = undefined;
+    this.#committedRef = undefined;
     if (this.#viewModel === this.#ownedViewModel) this.#publish(undefined);
     this.#ownedViewModel = undefined;
   }
 
-  #publishDataSourceFailure(error: unknown, fallback: string): void {
-    this.#statusOverride = "error";
-    const viewModel = this.#committedViewModel ?? {
-      state: "error",
-      errorKind: "validation",
-      message: error instanceof Error ? error.message : fallback,
-    };
-    this.#ownedViewModel = viewModel;
-    setPreparedState(this, viewModel);
+  #publishDataSourceFailure(sref: string, message: string): void {
+    const retained =
+      this.#committedRef === sref ? this.#committedViewModel : undefined;
+    if (retained?.state === "data" || retained?.state === "partial") {
+      this.#publish(retained);
+      this.#loadAlert = message;
+    } else {
+      this.#publish({ state: "error", errorKind: "validation", message });
+    }
   }
 }
 

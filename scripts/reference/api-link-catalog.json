@@ -735,6 +735,13 @@
     "anchor": "sefariaclientoptions"
   },
   {
+    "name": "SefariaComponentErrorDetail",
+    "href": "/reference/package-imports-and-exports.md#sefaria-web-components",
+    "source": "packages",
+    "page": "/reference/package-imports-and-exports.md",
+    "anchor": "sefaria-web-components"
+  },
+  {
     "name": "SefariaConnectionsPanel",
     "href": "/reference/package-imports-and-exports.md#sefaria-web-components",
     "source": "packages",

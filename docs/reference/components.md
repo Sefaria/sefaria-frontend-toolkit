@@ -105,9 +105,9 @@ The element shows its empty state when the chosen edition has no text. The messa
 
 ### Events
 
-<ApiEntry id="event-sefaria-text-segment-error" name="sefaria-text-segment-error" :fields="[{&quot;label&quot;:&quot;Detail&quot;,&quot;value&quot;:&quot;error is the original failure. sref is the reference that was loading.&quot;},{&quot;label&quot;:&quot;Cancelable&quot;,&quot;value&quot;:&quot;No&quot;}]">
+<ApiEntry id="event-sefaria-text-segment-error" name="sefaria-text-segment-error" :fields="[{&quot;label&quot;:&quot;Detail&quot;,&quot;value&quot;:&quot;SefariaComponentErrorDetail&quot;},{&quot;label&quot;:&quot;Cancelable&quot;,&quot;value&quot;:&quot;No&quot;}]">
 
-Reports a failure while loading or validating data from `sref`.
+Reports a failure while loading or validating data from `sref`. See [error event details](/help/troubleshoot-a-page.md#error-event-details).
 
 </ApiEntry>
 
@@ -207,9 +207,9 @@ The element shows its empty state when neither side has text. Each missing side 
 
 ### Events
 
-<ApiEntry id="event-sefaria-bilingual-segment-error" name="sefaria-bilingual-segment-error" :fields="[{&quot;label&quot;:&quot;Detail&quot;,&quot;value&quot;:&quot;error is the original failure. sref is the reference that was loading.&quot;},{&quot;label&quot;:&quot;Cancelable&quot;,&quot;value&quot;:&quot;No&quot;}]">
+<ApiEntry id="event-sefaria-bilingual-segment-error" name="sefaria-bilingual-segment-error" :fields="[{&quot;label&quot;:&quot;Detail&quot;,&quot;value&quot;:&quot;SefariaComponentErrorDetail&quot;},{&quot;label&quot;:&quot;Cancelable&quot;,&quot;value&quot;:&quot;No&quot;}]">
 
-Reports a failure while loading or validating data from `sref`.
+Reports a failure while loading or validating data from `sref`. See [error event details](/help/troubleshoot-a-page.md#error-event-details).
 
 </ApiEntry>
 
@@ -339,9 +339,9 @@ Reports that a reader selected one item in the source card.
 
 </ApiEntry>
 
-<ApiEntry id="event-sefaria-source-card-error" name="sefaria-source-card-error" :fields="[{&quot;label&quot;:&quot;Detail&quot;,&quot;value&quot;:&quot;error is the original failure. sref is the reference that was loading.&quot;},{&quot;label&quot;:&quot;Cancelable&quot;,&quot;value&quot;:&quot;No&quot;}]">
+<ApiEntry id="event-sefaria-source-card-error" name="sefaria-source-card-error" :fields="[{&quot;label&quot;:&quot;Detail&quot;,&quot;value&quot;:&quot;SefariaComponentErrorDetail&quot;},{&quot;label&quot;:&quot;Cancelable&quot;,&quot;value&quot;:&quot;No&quot;}]">
 
-Reports a failure while loading or validating data from `sref`.
+Reports a failure while loading or validating data from `sref`. See [error event details](/help/troubleshoot-a-page.md#error-event-details).
 
 </ApiEntry>
 
@@ -441,9 +441,9 @@ Reports that a reader selected one connected reference. Call `preventDefault()` 
 
 </ApiEntry>
 
-<ApiEntry id="event-sefaria-connections-panel-error" name="sefaria-connections-panel-error" :fields="[{&quot;label&quot;:&quot;Detail&quot;,&quot;value&quot;:&quot;error is the original failure. sref is the reference that was loading.&quot;},{&quot;label&quot;:&quot;Cancelable&quot;,&quot;value&quot;:&quot;No&quot;}]">
+<ApiEntry id="event-sefaria-connections-panel-error" name="sefaria-connections-panel-error" :fields="[{&quot;label&quot;:&quot;Detail&quot;,&quot;value&quot;:&quot;SefariaComponentErrorDetail&quot;},{&quot;label&quot;:&quot;Cancelable&quot;,&quot;value&quot;:&quot;No&quot;}]">
 
-Reports a failure while loading or validating data from `sref`.
+Reports a failure while loading or validating data from `sref`. See [error event details](/help/troubleshoot-a-page.md#error-event-details).
 
 </ApiEntry>
 
@@ -681,6 +681,18 @@ Style these from your page with `::part(name)`.
 Each element dispatches `CustomEvent`s that bubble and cross shadow roots. Listen for them with `addEventListener` on the element or an ancestor. For a cancelable event, call `preventDefault()` in your listener to stop the element's own action. The element acts after your listener returns.
 
 Invalid supplied `data` puts Text Segment, Bilingual Segment and Source Card into their error state. They dispatch no error event for it. Their error events report only failures while loading `sref`. The Reader has no `data` property. It dispatches `sefaria-reader-error` when loading fails or loading is disabled.
+
+All five error events share the `SefariaComponentErrorDetail` detail:
+
+| Field | What it reports |
+| --- | --- |
+| `sref` | The reference that failed to load. For Reader connections, this is the selected passage. |
+| `error` | The original failure, including validation issues if available, or an error representing a documented API response. |
+| `status` | The HTTP or data loader status, when known. |
+| `body` | The original JSON body when available, including Sefaria's `error`, `code`, `help`, or `ref` if sent. Do not show this raw data to visitors. |
+| `keyStatus` | The `x-sefaria-key-status` header when the browser exposes it. Custom loaders do not provide HTTP headers. |
+
+[Troubleshoot a page](/help/troubleshoot-a-page.md#error-event-details) explains which failures fire these events and what visitors see.
 
 [Make components respond to each other](/across-components/make-components-respond-to-each-other.md) shows how to use them.
 

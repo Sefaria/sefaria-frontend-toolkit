@@ -73,11 +73,12 @@ A side with no text shows a short note, such as `No translation text is availabl
 | --- | --- | --- |
 | Waiting for Sefaria. A loading message shows | `loading` | No |
 | Sefaria can't be reached | `error` | Yes, `sefaria-bilingual-segment-error` |
-| Sefaria says the text isn't a reference, or supplied `data` is invalid | `error` | No |
+| Sefaria says the text isn't a reference | `error` | Yes, `sefaria-bilingual-segment-error` |
+| Supplied `data` is invalid | `error` | No |
 | One side has no text, so it shows a short note and the other side still shows | `ready` | No |
 | No `sref` and no `data`, or neither side has text | `empty` | No |
 
-A failed load keeps the text already showing. Read `status` from the element in JavaScript. It is `empty`, `loading`, `ready`, or `error`. When Sefaria can't be reached, `status` is `error` and the error event fires, whether or not text was already showing. The event bubbles and crosses the component boundary. Its `event.detail` holds `{ error, sref }`. It reports failed loading only. It doesn't report Sefaria's handled messages or invalid supplied `data`.
+If the same reference fails to reload, the text already showing stays beside the alert. If `sref` changed, the old text goes away. Read `status` from the element in JavaScript. It is `empty`, `loading`, `ready`, or `error`. Whenever loading fails, `status` is `error` and the error event fires, whether or not text was already showing. The event bubbles and crosses the component boundary. [Error event details](/help/troubleshoot-a-page.md#error-event-details) lists what `event.detail` holds. It doesn't report invalid supplied `data`.
 
 For every event, see [Reference › Components](/reference/components.md#events).
 

@@ -49,7 +49,6 @@ beforeEach(() => {
       </select>
     </form>
     <p id="request-state"></p>
-    <p id="host-error" hidden></p>
     <sefaria-bilingual-segment id="bilingual-result"></sefaria-bilingual-segment>
   `;
 });
@@ -137,7 +136,7 @@ test("aborts the old operation and ignores its stale result", async () => {
   expect(renderedText()).not.toContain("First result");
 });
 
-test("shows a network failure outside the cleared component", async () => {
+test("leaves a network failure to the component's own alert", async () => {
   const loader = vi.fn<BilingualLoader>(async () => {
     throw new Error("Network unavailable");
   });
@@ -146,9 +145,8 @@ test("shows a network failure outside the cleared component", async () => {
   document.querySelector<HTMLButtonElement>("[data-demo-request]")?.click();
   await vi.waitFor(() => expect(requestState().dataset.state).toBe("error"));
 
-  const hostError = document.querySelector<HTMLElement>("#host-error");
-  expect(hostError?.hidden).toBe(false);
-  expect(hostError?.textContent).toContain("Network unavailable");
+  const alert = resultElement().shadowRoot?.querySelector('[role="alert"]');
+  expect(alert?.textContent).toContain("This content couldn't be loaded.");
   expect(resultElement().status).toBe("error");
 });
 

@@ -912,9 +912,28 @@ async function runShowTextChecks({ root, siteBasePath, localScript }) {
         (segment) => segment.status !== "loading",
       ),
     );
-    await states.locator("#check").click();
     expectEqual(
-      (await states.locator("#log").textContent()).trim(),
+      (
+        await states
+          .locator('sefaria-text-segment[sref="Not a book 3:4"] [role=alert]')
+          .textContent()
+      ).trim(),
+      "This content couldn't be loaded (HTTP 400).",
+      "passage visitor alert",
+    );
+    await states.locator("#check").click();
+    const [diagnostic, ...statuses] = (
+      await states.locator("#log").textContent()
+    )
+      .trim()
+      .split("\n");
+    expectEqual(
+      diagnostic.startsWith("Error for Not a book 3:4: HTTP 400:"),
+      true,
+      "passage diagnostic event",
+    );
+    expectEqual(
+      statuses.join("\n"),
       '"Micah 6:8" is ready\n"Not a book 3:4" is error\n"" is empty',
       "passage zero states",
     );

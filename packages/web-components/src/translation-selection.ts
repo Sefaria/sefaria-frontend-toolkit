@@ -5,6 +5,11 @@ import {
 } from "@sefaria/api-client";
 import type { SefariaDataSource } from "./data-source.js";
 import { validateSuppliedComponentData } from "./component-controller.js";
+import {
+  ComponentResponseError,
+  responseKeyStatus,
+  type ComponentLoadResponse,
+} from "./load-errors.js";
 
 /** Normalizes one API language-family preference, not a language list or role. */
 export function normalizeTranslationLanguage(value: string): string {
@@ -103,17 +108,21 @@ export function needsTranslationFallback(
 }
 
 /** One corrected response, including documented HTTP failures. */
-export type SelectedTextResponse =
-  | { readonly status: 200; readonly payload: CoreV3TextsResponse }
-  | {
-      readonly status: 400 | 404;
-      readonly payload: { readonly error: string };
-    };
+export type SelectedTextResponse = Pick<ComponentLoadResponse, "keyStatus"> &
+  (
+    | { readonly status: 200; readonly payload: CoreV3TextsResponse }
+    | {
+        readonly status: 400 | 404;
+        readonly payload: { readonly error: string };
+      }
+  );
 
 /** Element-owned phase marker; retains no response data. */
 export interface SelectedTextProgress {
   /** Whether the original operation already established language absence. */
   fallback: boolean;
+  /** A successful HTTP phase observed that Sefaria ignored the configured key. */
+  ignoredKey?: boolean;
 }
 
 /** Acquires text with at most one explicit missing-language fallback. */
@@ -136,29 +145,28 @@ export async function acquireSelectedText(
   if (progress.fallback) return await load(fallbackSelectors);
   const first = await load(versions);
   if (
-    first.status === 200 &&
-    family !== undefined &&
-    versions.includes(family) &&
-    translationFallback === "default" &&
-    needsTranslationFallback(first.payload, family)
-  ) {
-    progress.fallback = true;
-    return await load(fallbackSelectors);
+    first.status !== 200 ||
+    family === undefined ||
+    !versions.includes(family)
+  )
+    return first;
+  try {
+    const missing = needsTranslationFallback(first.payload, family);
+    if (
+      !missing &&
+      !first.payload.versions.some(
+        (version) => version.languageFamilyName.toLowerCase() === family,
+      )
+    ) {
+      throw new TypeError(
+        "/versions: the requested language is absent without a matching missing-language warning.",
+      );
+    }
+    progress.fallback = missing && translationFallback === "default";
+  } catch (cause) {
+    throw new ComponentResponseError("unusable-response", first, { cause });
   }
-  if (
-    first.status === 200 &&
-    family !== undefined &&
-    versions.includes(family) &&
-    !first.payload.versions.some(
-      (version) => version.languageFamilyName.toLowerCase() === family,
-    ) &&
-    !needsTranslationFallback(first.payload, family)
-  ) {
-    throw new TypeError(
-      "/versions: the requested language is absent without a matching missing-language warning.",
-    );
-  }
-  return first;
+  return progress.fallback ? await load(fallbackSelectors) : first;
 
   async function load(
     selectors: readonly string[],
@@ -166,6 +174,7 @@ export async function acquireSelectedText(
     signal.throwIfAborted();
     let payload: unknown;
     let status: number;
+    let keyStatus: string | undefined;
     if (source.kind === "disabled") {
       throw new Error("Sefaria data loading is disabled.");
     }
@@ -178,6 +187,7 @@ export async function acquireSelectedText(
       });
       payload = result.data ?? result.error;
       status = result.response.status;
+      keyStatus = responseKeyStatus(result.response);
     } else {
       if (source.loader.getText === undefined) {
         throw new Error("The selected data source does not support text.");
@@ -190,24 +200,38 @@ export async function acquireSelectedText(
       status = result.status;
     }
     signal.throwIfAborted();
-    if (status === 200) {
-      return {
-        status,
-        payload: validateSuppliedComponentData<CoreV3TextsResponse>(
-          { method: "GET", path: "/api/v3/texts/{tref}", status },
+    const received = {
+      status,
+      payload,
+      ...(keyStatus === undefined ? {} : { keyStatus }),
+    };
+    const selector = { method: "GET", path: "/api/v3/texts/{tref}", status };
+    try {
+      if (status === 200) {
+        const validated = validateSuppliedComponentData<CoreV3TextsResponse>(
+          selector,
           payload,
-        ),
-      };
+        );
+        if (keyStatus === "not_accepted") progress.ignoredKey = true;
+        return { ...received, status, payload: validated };
+      }
+      if (status === 400 || status === 404) {
+        return {
+          ...received,
+          status,
+          payload: validateSuppliedComponentData<{ readonly error: string }>(
+            selector,
+            payload,
+          ),
+        };
+      }
+      if (source.kind === "custom")
+        validateSuppliedComponentData(selector, payload);
+    } catch (cause) {
+      throw new ComponentResponseError("unusable-response", received, {
+        cause,
+      });
     }
-    if (status === 400 || status === 404) {
-      return {
-        status,
-        payload: validateSuppliedComponentData<{ readonly error: string }>(
-          { method: "GET", path: "/api/v3/texts/{tref}", status },
-          payload,
-        ),
-      };
-    }
-    throw new Error(`Unsupported text response status ${status}.`);
+    throw new ComponentResponseError("api-error", received);
   }
 }

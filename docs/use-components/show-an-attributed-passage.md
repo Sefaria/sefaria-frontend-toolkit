@@ -71,14 +71,14 @@ The card's `status` property is `empty`, `loading`, `ready`, or `error`. Here is
 | Situation | What readers see | `status` | Error event |
 | --- | --- | --- | --- |
 | Waiting for Sefaria | A loading message | `loading` | No |
-| Sefaria can't be reached | An error message | `error` | `sefaria-source-card-error` |
-| Sefaria says the text isn't a reference | Sefaria's own message | `error` | No |
+| Sefaria can't be reached | A general error message | `error` | `sefaria-source-card-error` |
+| Sefaria says the text isn't a reference | Sefaria's own message | `error` | `sefaria-source-card-error` |
 | The translation is missing and the fallback is off | The text, with a "no text" note on the translation side | `ready` | No |
 | No `sref` and no `data` | Nothing | `empty` | No |
 
 Read `status` from the element in JavaScript.
 
-To react to a failed load, listen for `sefaria-source-card-error`. Its `event.detail` holds `{ error, sref }`. A failed load keeps the text already showing.
+To react to a failed load, listen for `sefaria-source-card-error`. [Error event details](/help/troubleshoot-a-page.md#error-event-details) lists what `event.detail` holds. If the same reference fails to reload, the text already showing stays beside the alert. If `sref` changed, the old text goes away.
 
 Invalid supplied `data` shows an error without falling back to `sref`. It doesn't send the event.
 

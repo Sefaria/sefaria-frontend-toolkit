@@ -2,7 +2,6 @@ import {
   createSefariaClient,
   related,
   text,
-  type CoreLinkResponse,
   type CoreV3TextsResponse,
   type SefariaClient,
 } from "@sefaria/api-client";
@@ -12,7 +11,6 @@ import type {
   SefariaSourceCard,
   SefariaDataSource,
 } from "@sefaria/web-components";
-import { setOptionalElementAttribute } from "../../../../demos/live-demo-core.js";
 
 /** Host controls exposed for browser qualification and manual use. */
 export interface ConnectionsDemo {
@@ -23,12 +21,6 @@ export interface ConnectionsDemo {
   ) => Promise<void>;
   /** Removes host listeners and aborts active operations. */
   readonly dispose: () => void;
-}
-
-interface RetainedLinks {
-  readonly payload: CoreLinkResponse;
-  readonly sref: string;
-  readonly withText: boolean;
 }
 
 /** Starts the standalone reader/connections host with explicit request ownership. */
@@ -70,9 +62,10 @@ export function startConnectionsDemo(
 
   let controller: AbortController | undefined;
   let operation = 0;
+  /** The operation whose links the panel is loading or showing. */
+  let panelOperation = 0;
   let textRequests = 0;
   let linksRequests = 0;
-  let retainedLinks: RetainedLinks | undefined;
   let capturedSource:
     | {
         readonly sref: string;
@@ -132,15 +125,10 @@ export function startConnectionsDemo(
           signal,
         });
         if (result.data !== undefined) {
-          retainedLinks = {
-            payload: result.data,
-            sref: request.sref,
-            withText: request.withText,
-          };
           return { payload: result.data, status: 200 };
         }
-        if (result.error !== undefined && result.response.status === 400) {
-          return { payload: result.error, status: 400 };
+        if (result.error !== undefined && result.response !== undefined) {
+          return { payload: result.error, status: result.response.status };
         }
         throw new Error(
           "The links request returned no data or documented error.",
@@ -168,77 +156,32 @@ export function startConnectionsDemo(
     hostError.textContent = "";
   };
   const onConnectionsError = (event: Event): void => {
-    showError((event as CustomEvent<{ readonly error: unknown }>).detail.error);
-    if (
-      retainedLinks !== undefined &&
-      retainedLinks.sref === connections.sref &&
-      !retainedLinks.withText &&
-      connections.withText
-    ) {
-      const retained = retainedLinks;
-      const category = connections.category;
-      const page = connections.page;
-      queueMicrotask(() => {
-        restoreLinks(retained, category, page);
-      });
-    }
-  };
-  const restoreLinks = (
-    retained: RetainedLinks,
-    category: string | undefined,
-    page: number,
-  ): void => {
-    connections.setAttribute("sref", retained.sref);
-    connections.withText = retained.withText;
-    setOptionalElementAttribute(connections, "category", category);
-    connections.setAttribute("page", String(page));
-    connections.source = retainedLinksSource(retained, connectionsSource);
+    console.error(
+      (event as CustomEvent<{ readonly error: unknown }>).detail.error,
+    );
   };
   const loadLinks = async (
     ref: string,
     withText: boolean,
     expectedOperation: number,
     signal: AbortSignal,
-  ): Promise<void> => {
+  ): Promise<boolean> => {
     if (signal.aborted || expectedOperation !== operation) {
-      return;
+      return false;
     }
+    panelOperation = expectedOperation;
     linksRequests += 1;
     updateCounts();
-    const previous =
-      retainedLinks === undefined
-        ? undefined
-        : {
-            retained: retainedLinks,
-            category: connections.category,
-            page: connections.page,
-          };
-    connections.source = connectionsSource;
+    // A new source object reloads even the same reference, and the panel keeps its links if that fails.
+    connections.source = { ...connectionsSource };
     connections.removeAttribute("category");
     connections.setAttribute("page", "0");
-    if (connections.sref === ref && connections.withText === withText) {
-      connections.setAttribute("sref", "");
-      await connections.updateComplete;
-    }
     connections.withText = withText;
     connections.setAttribute("sref", ref);
-    try {
-      await waitForConnections(
-        connections,
-        ref,
-        expectedOperation,
-        () => operation,
-        signal,
-      );
-    } catch (error) {
-      if (previous === undefined) {
-        connections.setAttribute("sref", "");
-      } else {
-        restoreLinks(previous.retained, previous.category, previous.page);
-      }
-      await connections.updateComplete;
-      throw error;
-    }
+    return await waitForConnections(
+      connections,
+      () => !signal.aborted && expectedOperation === operation,
+    );
   };
 
   const loadSource = async (
@@ -267,8 +210,15 @@ export function startConnectionsDemo(
     controller = currentController;
     const expectedOperation = ++operation;
     const normalizedTarget = targetRef.trim();
-    let committedSection: string | undefined;
-    let firstRef: string | undefined;
+    const abandon = (error: unknown): void => {
+      currentController.abort();
+      if (panelOperation === expectedOperation) {
+        connections.setAttribute("sref", "");
+      }
+      if (expectedOperation !== operation) return;
+      status.textContent = `${normalizedTarget} could not be opened.`;
+      showError(error);
+    };
     clearError();
     status.textContent = `Opening ${normalizedTarget} in context.`;
     try {
@@ -280,7 +230,6 @@ export function startConnectionsDemo(
         return;
       }
       const resolvedFirstRef = firstCanonicalRef(target.ref);
-      firstRef = resolvedFirstRef;
       const contextRef =
         target.isSpanning && target.spanningRefs?.[0] !== undefined
           ? target.spanningRefs[0]
@@ -291,21 +240,13 @@ export function startConnectionsDemo(
         );
       }
       let contextualPromise: Promise<CoreV3TextsResponse>;
-      let linksOutcome:
-        | Promise<
-            | { readonly state: "success" }
-            | { readonly state: "error"; readonly error: unknown }
-          >
-        | undefined;
+      let linksLoaded: Promise<boolean> | undefined;
       const startLinks = (ref: string) =>
         loadLinks(
           ref,
           !metadataOnly.checked,
           expectedOperation,
           currentController.signal,
-        ).then(
-          () => ({ state: "success" as const }),
-          (error: unknown) => ({ state: "error" as const, error }),
         );
       if (target.isSpanning) {
         contextualPromise = loadSource(contextRef, currentController.signal);
@@ -314,41 +255,27 @@ export function startConnectionsDemo(
           target.ref === contextRef
             ? Promise.resolve(target)
             : loadSource(contextRef, currentController.signal);
-        linksOutcome = startLinks(resolvedFirstRef);
+        linksLoaded = startLinks(resolvedFirstRef);
       }
       let contextual: CoreV3TextsResponse;
       try {
         contextual = await contextualPromise;
       } catch (error) {
-        currentController.abort();
-        connections.setAttribute("sref", "");
-        await linksOutcome;
-        if (expectedOperation === operation) {
-          connections.source = connectionsSource;
-          connections.setAttribute("sref", "");
-          status.textContent = `${normalizedTarget} could not be opened.`;
-          showError(error);
-        }
+        abandon(error);
         return;
       }
       if (expectedOperation !== operation) {
+        abandon(currentController.signal.reason);
         return;
       }
-      linksOutcome ??= startLinks(resolvedFirstRef);
+      linksLoaded ??= startLinks(resolvedFirstRef);
       const selectedPosition = selectedPositionFor(resolvedFirstRef);
       if (!hasTextAt(contextual, selectedPosition)) {
-        const error = new Error(
-          `${resolvedFirstRef} is not a selectable row in ${contextual.ref}.`,
+        abandon(
+          new Error(
+            `${resolvedFirstRef} is not a selectable row in ${contextual.ref}.`,
+          ),
         );
-        currentController.abort();
-        connections.setAttribute("sref", "");
-        await linksOutcome;
-        if (expectedOperation === operation) {
-          connections.source = connectionsSource;
-          connections.setAttribute("sref", "");
-          status.textContent = `${normalizedTarget} could not be opened.`;
-          showError(error);
-        }
         return;
       }
 
@@ -356,27 +283,24 @@ export function startConnectionsDemo(
       sourceReader.data = contextual;
       sourceReader.selectedPosition = selectedPosition;
       await sourceReader.updateComplete;
-      committedSection = contextual.ref;
+      const committedSection = contextual.ref;
       status.textContent = `Showing ${committedSection}; loading connections for ${resolvedFirstRef}.`;
       if (revealSelection) {
         await sourceReader.revealSelection();
       }
       if (expectedOperation === operation) {
-        const outcome = await linksOutcome;
-        if (outcome.state === "error") throw outcome.error;
-      }
-      if (expectedOperation === operation) {
+        const loaded = await linksLoaded;
+        if (expectedOperation !== operation) return;
         tref.value = normalizedTarget;
-        status.textContent = `Showing ${committedSection}; selected ${resolvedFirstRef}.`;
+        status.textContent = loaded
+          ? `Showing ${committedSection}; selected ${resolvedFirstRef}.`
+          : `Showing ${committedSection}; connections for ${resolvedFirstRef} could not be loaded.`;
       }
     } catch (error) {
       if (currentController.signal.aborted || expectedOperation !== operation) {
         return;
       }
-      status.textContent =
-        committedSection === undefined || firstRef === undefined
-          ? `${normalizedTarget} could not be opened.`
-          : `Showing ${committedSection}; connections for ${firstRef} could not be loaded.`;
+      status.textContent = `${normalizedTarget} could not be opened.`;
       showError(error);
     }
   };
@@ -404,29 +328,17 @@ export function startConnectionsDemo(
       !metadataOnly.checked,
       expectedOperation,
       currentController.signal,
-    ).then(
-      () => {
-        if (expectedOperation === operation) {
-          status.textContent = `Selected ${detail.ref}.`;
-        }
-      },
-      (error: unknown) => {
-        if (
-          !currentController.signal.aborted &&
-          expectedOperation === operation
-        ) {
-          status.textContent = `Connections for ${detail.ref} could not be loaded.`;
-          showError(error);
-        }
-      },
-    );
+    ).then((loaded) => {
+      if (expectedOperation !== operation) return;
+      status.textContent = loaded
+        ? `Selected ${detail.ref}.`
+        : `Connections for ${detail.ref} could not be loaded.`;
+    });
   };
   const onPreviewRequest = (): void => {
-    if (connections.withText === false) {
-      clearError();
-      linksRequests += 1;
-      updateCounts();
-    }
+    clearError();
+    linksRequests += 1;
+    updateCounts();
   };
   const onConnectionSelect = (event: Event): void => {
     const detail = (event as CustomEvent<{ readonly targetRef: string }>)
@@ -543,7 +455,12 @@ async function waitForSource(
         continue;
       }
       if (source.status === "error" && sourceError !== undefined) {
-        throw sourceError;
+        console.error(sourceError);
+        // This card is hidden, so the host repeats its visitor message.
+        const alert = source.shadowRoot?.querySelector('[role="alert"]');
+        throw new Error(
+          alert?.textContent?.trim() || `${expectedRef} couldn't be loaded.`,
+        );
       }
       return;
     }
@@ -554,39 +471,17 @@ async function waitForSource(
   throw signal.reason;
 }
 
+/** Waits for the panel, which shows its own alert when loading fails. */
 async function waitForConnections(
   connections: SefariaConnectionsPanel,
-  expectedRef: string,
-  expectedOperation: number,
-  currentOperation: () => number,
-  signal: AbortSignal,
-): Promise<void> {
-  let sourceError: unknown;
-  const onError = (event: Event): void => {
-    const detail = (
-      event as CustomEvent<{
-        readonly error: unknown;
-        readonly sref: string;
-      }>
-    ).detail;
-    if (detail.sref === expectedRef) sourceError = detail.error;
-  };
-  connections.addEventListener("sefaria-connections-panel-error", onError);
-  try {
-    while (!signal.aborted && expectedOperation === currentOperation()) {
-      await connections.updateComplete;
-      if (connections.status === "loading" || connections.status === "empty") {
-        await new Promise((resolve) => setTimeout(resolve));
-        continue;
-      }
-      if (connections.status === "error" && sourceError !== undefined) {
-        throw sourceError;
-      }
-      return;
-    }
-  } finally {
-    connections.removeEventListener("sefaria-connections-panel-error", onError);
+  isCurrent: () => boolean,
+): Promise<boolean> {
+  await connections.updateComplete;
+  while (isCurrent() && connections.status === "loading") {
+    await new Promise((resolve) => setTimeout(resolve));
+    await connections.updateComplete;
   }
+  return isCurrent() && connections.status !== "error";
 }
 
 function firstCanonicalRef(ref: string): string {
@@ -618,32 +513,6 @@ function requireInput(form: HTMLFormElement, name: string): HTMLInputElement {
     throw new Error(`The ${name} input is missing.`);
   }
   return input;
-}
-
-function retainedLinksSource(
-  retained: RetainedLinks,
-  fallback: SefariaDataSource,
-): SefariaDataSource {
-  return {
-    kind: "custom",
-    loader: {
-      getLinks: async (request, signal) => {
-        if (
-          request.sref === retained.sref &&
-          request.withText === retained.withText
-        ) {
-          return { payload: retained.payload, status: 200 };
-        }
-        if (
-          fallback.kind !== "custom" ||
-          fallback.loader.getLinks === undefined
-        ) {
-          throw new Error(`No retained links payload covers ${request.sref}.`);
-        }
-        return await fallback.loader.getLinks(request, signal);
-      },
-    },
-  };
 }
 
 function requireElement<T extends Element>(

@@ -2,6 +2,7 @@ export {
   SefariaElement,
   type SefariaElementStatus,
 } from "./sefaria-element.js";
+export type { SefariaComponentErrorDetail } from "./load-errors.js";
 export {
   configureSefariaDataSource,
   type SefariaDataSource,

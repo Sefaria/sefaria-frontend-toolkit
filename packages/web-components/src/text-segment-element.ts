@@ -13,6 +13,14 @@ import {
   type SelectedTextProgress,
 } from "./translation-selection.js";
 import { validateSuppliedComponentData } from "./component-controller.js";
+import {
+  ComponentResponseError,
+  captureLoadInputs,
+  componentLoadErrorDetail,
+  componentLoadMessage,
+  warnIgnoredKey,
+  type ComponentLoadResponse,
+} from "./load-errors.js";
 import { getPreparedState, setPreparedState } from "./prepared-state.js";
 import {
   SefariaElement,
@@ -36,14 +44,22 @@ import {
 } from "./vocalization-display.js";
 
 const NOTE_PLACEHOLDER_PATTERN = /<span data-sefaria-note="(\d+)"><\/span>/gu;
+const loadInputs = [
+  "sref",
+  "data",
+  "source",
+  "language",
+  "translationFallback",
+  "versionTitle",
+] as const;
 
 /**
  * Shows the text of one passage in one selected edition.
  *
  * @data `data` takes the body of a successful `GET /api/v3/texts/{tref}` response, typed `CoreV3TextsResponse` from `@sefaria/api-client`. It also accepts a `TextSegmentSelectedData` object with `kind: "selected"`. When `data` is defined, the element uses it instead of loading `sref`, even when it is invalid. It treats the value as a status 200 response.
  * @empty The element shows its empty state when the chosen edition has no text. The message depends on how the edition was chosen. If the default primary edition is missing, you see `No primary text is available.` If an edition you selected has no text, you can see a message that names that edition. On some paths, the element shows the response's warning instead.
- * @fires sefaria-text-segment-error - Reports a failure while loading or validating data from `sref`.
- * @eventDetail sefaria-text-segment-error - `error` is the original failure. `sref` is the reference that was loading.
+ * @fires sefaria-text-segment-error - Reports a failure while loading or validating data from `sref`. See [error event details](/help/troubleshoot-a-page.md#error-event-details).
+ * @eventDetail sefaria-text-segment-error - SefariaComponentErrorDetail
  */
 export class SefariaTextSegment extends SefariaElement {
   /** Lit property metadata for declarative data and presentation state. */
@@ -167,8 +183,9 @@ export class SefariaTextSegment extends SefariaElement {
   #resumeOnConnect = false;
   #interruptedProgress: SelectedTextProgress | undefined;
   #committedViewModel: TextSegmentViewModel | undefined;
+  #committedRef: string | undefined;
   #ownedViewModel: TextSegmentViewModel | undefined;
-  #statusOverride: SefariaElementStatus | undefined;
+  #loadAlert: string | undefined;
 
   constructor() {
     super();
@@ -194,7 +211,7 @@ export class SefariaTextSegment extends SefariaElement {
 
   /** Loading state: `"empty"`, `"loading"`, `"ready"` or `"error"`. */
   get status(): SefariaElementStatus {
-    return this.#statusOverride ?? statusOf(this.#viewModel);
+    return this.#loadAlert === undefined ? statusOf(this.#viewModel) : "error";
   }
 
   override connectedCallback(): void {
@@ -222,14 +239,7 @@ export class SefariaTextSegment extends SefariaElement {
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
-    if (
-      changed.has("sref") ||
-      changed.has("data") ||
-      changed.has("source") ||
-      changed.has("language") ||
-      changed.has("translationFallback") ||
-      changed.has("versionTitle")
-    ) {
+    if (loadInputs.some((key) => changed.has(key))) {
       this.#interruptedProgress = undefined;
       this.#resumeOnConnect = false;
       this.#reconcile();
@@ -252,7 +262,7 @@ export class SefariaTextSegment extends SefariaElement {
       case "error":
         return html`<p role="alert">${viewModel.message}</p>`;
       case "data":
-        return this.#renderData(viewModel);
+        return html`${this.#loadAlert === undefined ? nothing : html`<p role="alert">${this.#loadAlert}</p>`}${this.#renderData(viewModel)}`;
     }
   }
 
@@ -321,7 +331,7 @@ export class SefariaTextSegment extends SefariaElement {
       this.#declarativeActive = true;
       this.#cancelActive("Superseded by supplied text-segment data.");
       try {
-        this.#commit(this.#project(this.data, 200));
+        this.#commit(this.#project(this.data));
       } catch (error) {
         this.#commit({
           state: "error",
@@ -371,6 +381,14 @@ export class SefariaTextSegment extends SefariaElement {
       readonly progress: SelectedTextProgress;
     },
   ): Promise<void> {
+    const signal = active.controller.signal;
+    const matchesInputs = captureLoadInputs(this, loadInputs);
+    const isCurrent = () =>
+      this.#active === active &&
+      this.isConnected &&
+      !signal.aborted &&
+      matchesInputs();
+    let received: ComponentLoadResponse | undefined;
     try {
       const versions = [this.#serializedVersion()];
       const translationFallback = normalizeTranslationFallback(
@@ -381,51 +399,47 @@ export class SefariaTextSegment extends SefariaElement {
         throw new Error("Sefaria data loading is disabled.");
       }
 
-      const response = await acquireSelectedText(
+      received = await acquireSelectedText(
         source,
         sref,
         versions,
         this.language,
         translationFallback,
-        active.controller.signal,
+        signal,
         active.progress,
       );
-      if (this.#active !== active) return;
-      const viewModel = this.#project(response.payload, response.status);
-      if (this.#active !== active) return;
+      if (!isCurrent()) return;
+      if (received.status !== 200)
+        throw new ComponentResponseError("api-error", received);
+      const viewModel = this.#project(received.payload);
+      if (viewModel.state === "error") throw new Error(viewModel.message);
+      if (!isCurrent()) return;
       this.#active = undefined;
-      this.#commit(viewModel);
+      this.#commit(viewModel, sref);
+      if (active.progress.ignoredKey) warnIgnoredKey(this.ownerDocument);
     } catch (error) {
-      if (this.#active !== active) return;
+      if (!isCurrent()) return;
+      const detail = await componentLoadErrorDetail(
+        error,
+        sref,
+        signal,
+        received,
+      );
+      if (!isCurrent()) return;
       this.#active = undefined;
-      if (active.controller.signal.aborted) return;
-      this.#publishDataSourceFailure(error, "Text loading failed.");
+      this.#publishDataSourceFailure(sref, componentLoadMessage(detail));
       this.dispatchEvent(
         new CustomEvent("sefaria-text-segment-error", {
           bubbles: true,
           composed: true,
-          detail: { error, sref },
+          detail,
         }),
       );
     }
   }
 
-  #project(payload: unknown, status: number): TextSegmentViewModel {
+  #project(payload: unknown): TextSegmentViewModel {
     this.#serializedVersion();
-    if (status === 400 || status === 404) {
-      const validated = validateSuppliedComponentData<{
-        readonly error: string;
-      }>({ method: "GET", path: "/api/v3/texts/{tref}", status }, payload);
-      return {
-        state: "error",
-        errorKind: "http",
-        status,
-        message: validated.error,
-      };
-    }
-    if (status !== 200) {
-      throw new Error(`Unsupported text response status ${status}.`);
-    }
     const translationFallback = normalizeTranslationFallback(
       this.translationFallback,
     );
@@ -495,31 +509,33 @@ export class SefariaTextSegment extends SefariaElement {
   }
 
   #publish(viewModel: TextSegmentViewModel | undefined): void {
-    this.#statusOverride = undefined;
+    this.#loadAlert = undefined;
     this.#ownedViewModel = viewModel;
     setPreparedState(this, viewModel);
   }
 
-  #commit(viewModel: TextSegmentViewModel): void {
+  #commit(viewModel: TextSegmentViewModel, sref?: string): void {
     this.#committedViewModel = viewModel;
+    this.#committedRef = sref;
     this.#publish(viewModel);
   }
 
   #clear(): void {
     this.#committedViewModel = undefined;
+    this.#committedRef = undefined;
     if (this.#viewModel === this.#ownedViewModel) this.#publish(undefined);
     this.#ownedViewModel = undefined;
   }
 
-  #publishDataSourceFailure(error: unknown, fallback: string): void {
-    this.#statusOverride = "error";
-    const viewModel = this.#committedViewModel ?? {
-      state: "error",
-      errorKind: "load",
-      message: error instanceof Error ? error.message : fallback,
-    };
-    this.#ownedViewModel = viewModel;
-    setPreparedState(this, viewModel);
+  #publishDataSourceFailure(sref: string, message: string): void {
+    const retained =
+      this.#committedRef === sref ? this.#committedViewModel : undefined;
+    if (retained?.state === "data") {
+      this.#publish(retained);
+      this.#loadAlert = message;
+    } else {
+      this.#publish({ state: "error", errorKind: "load", message });
+    }
   }
 }
 
