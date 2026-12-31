@@ -109,10 +109,10 @@ async function loadText(
   request: TextSegmentRequest,
   signal: AbortSignal,
 ): Promise<string> {
-  let sourceError: unknown;
   const onError = (event: Event): void => {
-    sourceError = (event as CustomEvent<{ readonly error: unknown }>).detail
-      .error;
+    console.error(
+      (event as CustomEvent<{ readonly error: unknown }>).detail.error,
+    );
   };
   const onAbort = (): void => {
     if (result.sref === request.tref) result.setAttribute("sref", "");
@@ -142,7 +142,6 @@ async function loadText(
     }
 
     await result.updateComplete;
-    if (sourceError !== undefined) throw sourceError;
     return result.status;
   } finally {
     result.removeEventListener("sefaria-text-segment-error", onError);

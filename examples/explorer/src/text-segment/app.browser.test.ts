@@ -54,7 +54,7 @@ test("renders controls and waits for activation before requesting", () => {
   expect(fetch).not.toHaveBeenCalled();
 });
 
-test("reports source failure and restores the committed result", async () => {
+test("reports source failure and hides the previous reference", async () => {
   let fail = false;
   const fetch = vi.fn<typeof globalThis.fetch>(async () => {
     if (fail) throw new Error("Network unavailable");
@@ -67,17 +67,18 @@ test("reports source failure and restores the committed result", async () => {
 
   document.querySelector<HTMLButtonElement>('[data-demo-id="hebrew"]')?.click();
   await vi.waitFor(() => expect(requestState().dataset.state).toBe("ready"));
-  const committed = resultElement().shadowRoot?.textContent;
+  expect(resultElement().shadowRoot?.querySelector("article")).not.toBeNull();
 
   fail = true;
   document
     .querySelector<HTMLButtonElement>('[data-demo-id="hebrew-markup"]')
     ?.click();
   await vi.waitFor(() => expect(requestState().dataset.state).toBe("error"));
-  const hostError = document.querySelector<HTMLElement>("#host-error");
-  expect(hostError?.hidden).toBe(false);
-  expect(hostError?.textContent).toBe("Network unavailable");
-  expect(resultElement().shadowRoot?.textContent).toBe(committed);
+  expect(
+    resultElement().shadowRoot?.querySelector('[role="alert"]')?.textContent,
+  ).toContain("This content couldn't be loaded.");
+  expect(document.querySelector<HTMLElement>("#host-error")?.hidden).toBe(true);
+  expect(resultElement().shadowRoot?.querySelector("article")).toBeNull();
   expect(resultElement().status).toBe("error");
 });
 

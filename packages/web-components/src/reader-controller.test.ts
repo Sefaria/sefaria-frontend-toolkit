@@ -257,9 +257,11 @@ describe("reader controller initialization", () => {
     await expect(
       loadReaderController({ tref: "Micah 6:8" }, notFoundClient),
     ).rejects.toMatchObject({ code: "source-http", status: 404 });
-    await expect(
-      loadReaderController({ tref: "Micah 6:8" }, emptyClient),
-    ).rejects.toMatchObject({ code: "source-unavailable" });
+    const empty = await loadReaderController(
+      { tref: "Micah 6:8" },
+      emptyClient,
+    );
+    expect(empty.snapshot.reader.source?.viewModel.state).toBe("empty");
     const aborted = loadReaderController({ tref: "Micah 6:8" }, abortedClient, {
       signal: abortController.signal,
     });
@@ -305,7 +307,7 @@ describe("reader controller initialization", () => {
     });
   });
 
-  it("admits a documented links 400 but exposes a links transport failure", async () => {
+  it("treats a documented links 400 and a links transport failure as failed connections", async () => {
     const sourcePayload = sectionSourcePayload("Micah 6");
     const documentedClient = createSefariaClient({
       cache: false,
@@ -342,13 +344,14 @@ describe("reader controller initialization", () => {
     );
 
     expect(documented.snapshot.reader.connections).toMatchObject({
-      state: "component",
-      viewModel: { state: "error" },
+      state: "unavailable",
+      reason: "failed",
+      message: "This content couldn't be loaded (HTTP 400).",
     });
     expect(failed.snapshot.reader.connections).toMatchObject({
       state: "unavailable",
       reason: "failed",
-      message: "Network unavailable.",
+      message: "This content couldn't be loaded.",
     });
   });
 
@@ -552,6 +555,7 @@ describe("reader controller state and operations", () => {
       { tref: "Rashi on Micah 6:1", withText: false },
       { category: "Commentary" },
       expect.any(AbortSignal),
+      {},
     );
     expect(publications).toEqual([
       {
@@ -622,6 +626,7 @@ describe("reader controller state and operations", () => {
       { tref: "Micah 6:7", withText: true },
       {},
       expect.any(AbortSignal),
+      {},
     );
     expect(controller.snapshot.reader).toMatchObject({
       currentEntryId: "entry-2",
@@ -678,7 +683,7 @@ describe("reader controller state and operations", () => {
         connections: {
           state: "unavailable",
           reason: "failed",
-          message: "offline",
+          message: "This content couldn't be loaded.",
         },
       },
     });
@@ -825,7 +830,7 @@ describe("reader controller state and operations", () => {
         connections: {
           state: "unavailable",
           reason: "failed",
-          message: "Links unavailable.",
+          message: "This content couldn't be loaded.",
         },
       },
       presentation: { vocalizationMode: "taamim_and_nikkud" },

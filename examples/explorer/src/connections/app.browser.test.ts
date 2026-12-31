@@ -176,7 +176,7 @@ test("selecting a reader row issues only a links request", async () => {
   demo.dispose();
 });
 
-test("a failed row links request keeps the new selection and ends loading", async () => {
+test("a failed row links request never shows the previous row's connections", async () => {
   let failLinks = false;
   const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
     const request = input instanceof Request ? input : new Request(input);
@@ -199,13 +199,157 @@ test("a failed row links request keeps the new selection and ends loading", asyn
     }),
   );
   await vi.waitFor(() =>
-    expect(
-      document.querySelector<HTMLElement>("#host-error")!.textContent,
-    ).toContain("links unavailable"),
+    expect(document.querySelector("#status")!.textContent).toBe(
+      "Connections for Genesis 1:1 could not be loaded.",
+    ),
   );
   expect(reader().selectedPosition).toEqual([0]);
+  expect(panel().status).toBe("error");
+  expect(panel().sref).toBe("Genesis 1:1");
+  expect(panel().shadowRoot!.querySelector("h2")).toBeNull();
+  expect(panel().shadowRoot!.querySelector('[role="alert"]')?.textContent).toBe(
+    "This content couldn't be loaded.",
+  );
+  expect(document.body.innerText).not.toContain("links unavailable");
+  demo.dispose();
+});
+
+test("reloading the same row keeps its connections beside the alert when it fails", async () => {
+  let failLinks = false;
+  const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
+    const request = input instanceof Request ? input : new Request(input);
+    return failLinks && new URL(request.url).pathname.startsWith("/api/links/")
+      ? Response.json(
+          { error: "Private.", ref: "Genesis 1:2" },
+          { status: 400 },
+        )
+      : response(request);
+  });
+  const demo = startConnectionsDemo(
+    document,
+    createSefariaClient({ cache: false, fetch }),
+  );
+  await demo.navigate("Genesis 1:2");
+  failLinks = true;
+  reader().dispatchEvent(
+    new CustomEvent("sefaria-source-select", {
+      detail: { position: [1], ref: "Genesis 1:2" },
+    }),
+  );
+  await vi.waitFor(() => expect(panel().status).toBe("error"));
+  await panel().updateComplete;
+  expect(panel().shadowRoot!.querySelector("h2")?.textContent).toContain(
+    "Genesis 1:2",
+  );
+  expect(panel().shadowRoot!.querySelector('[role="alert"]')?.textContent).toBe(
+    "This content couldn't be loaded (HTTP 400).",
+  );
+  expect(document.body.innerText).not.toContain("Private.");
+  demo.dispose();
+});
+
+test("an abandoned navigation leaves the newer row's connections alone", async () => {
+  let failContext!: (reason: unknown) => void;
+  const fetch: typeof globalThis.fetch = async (input) => {
+    const request = input instanceof Request ? input : new Request(input);
+    const path = decodeURIComponent(new URL(request.url).pathname);
+    if (path === "/api/v3/texts/Genesis 1:2") return Response.json(target);
+    if (path === "/api/v3/texts/Genesis 1")
+      return await new Promise<Response>((_resolve, reject) => {
+        failContext = reject;
+      });
+    return Response.json(capturedLinks);
+  };
+  const demo = startConnectionsDemo(
+    document,
+    createSefariaClient({ cache: false, fetch }),
+  );
+  const navigation = demo.navigate("Genesis 1:2");
+  await vi.waitFor(() => expect(failContext).toBeTypeOf("function"));
+  reader().dispatchEvent(
+    new CustomEvent("sefaria-source-select", {
+      detail: { position: [0], ref: "Genesis 1:1" },
+    }),
+  );
+  failContext(new Error("Context unavailable."));
+  await navigation;
+  await vi.waitFor(() =>
+    expect(document.querySelector("#status")!.textContent).toBe(
+      "Selected Genesis 1:1.",
+    ),
+  );
+  expect(panel().sref).toBe("Genesis 1:1");
   expect(panel().status).toBe("ready");
-  expect(panel().sref).toBe("Genesis 1:2");
+  demo.dispose();
+});
+
+test("a navigation replaced by a missing passage never delivers its links", async () => {
+  let finishLinks: ((value: Response) => void) | undefined;
+  let hold = false;
+  const fetch: typeof globalThis.fetch = async (input) => {
+    const request = input instanceof Request ? input : new Request(input);
+    const path = decodeURIComponent(new URL(request.url).pathname);
+    if (path === "/api/v3/texts/Genesis 99")
+      return Response.json({ error: "No such chapter." }, { status: 404 });
+    if (hold && path === "/api/v3/texts/Genesis 1")
+      return await new Promise<Response>(() => {});
+    if (hold && path.startsWith("/api/links/"))
+      return await new Promise<Response>((resolve) => {
+        finishLinks = resolve;
+      });
+    return response(request);
+  };
+  const demo = startConnectionsDemo(
+    document,
+    createSefariaClient({ cache: false, fetch }),
+  );
+  await demo.navigate("Genesis 1:2");
+  hold = true;
+  const abandoned = demo.navigate("Genesis 1:2");
+  await vi.waitFor(() => expect(finishLinks).toBeTypeOf("function"));
+  await demo.navigate("Genesis 99");
+  await abandoned;
+  finishLinks!(Response.json(capturedLinks));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(panel().status).toBe("empty");
+  expect(document.querySelector("#status")!.textContent).toBe(
+    "Genesis 99 could not be opened.",
+  );
+  demo.dispose();
+});
+
+test("a passage with no text ends the loading state", async () => {
+  const demo = startConnectionsDemo(
+    document,
+    createSefariaClient({
+      cache: false,
+      fetch: async () =>
+        Response.json({ ...target, versions: [], available_versions: [] }),
+    }),
+  );
+  await demo.navigate("Genesis 1:2");
+  expect(document.querySelector("#status")!.textContent).toBe(
+    "Genesis 1:2 could not be opened.",
+  );
+  expect(document.querySelector("#host-error")!.textContent).toBe(
+    "No text to show for Genesis 1:2.",
+  );
+  demo.dispose();
+});
+
+test("a missing passage shows Sefaria's message", async () => {
+  const demo = startConnectionsDemo(
+    document,
+    createSefariaClient({
+      cache: false,
+      fetch: async () =>
+        Response.json({ error: "No such chapter." }, { status: 404 }),
+    }),
+  );
+  await demo.navigate("Genesis 99");
+  expect(document.querySelector("#host-error")!.textContent).toBe(
+    "No such chapter.",
+  );
   demo.dispose();
 });
 

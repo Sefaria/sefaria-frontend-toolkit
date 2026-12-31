@@ -144,8 +144,8 @@
           "events": [
             {
               "name": "sefaria-bilingual-segment-error",
-              "description": "Reports a failure while loading or validating data from `sref`.",
-              "detail": "`error` is the original failure. `sref` is the reference that was loading.",
+              "description": "Reports a failure while loading or validating data from `sref`. See [error event details](/help/troubleshoot-a-page.md#error-event-details).",
+              "detail": "SefariaComponentErrorDetail",
               "cancelable": false,
               "type": {
                 "text": "CustomEvent"
@@ -492,8 +492,8 @@
             },
             {
               "name": "sefaria-connections-panel-error",
-              "description": "Reports a failure while loading or validating data from `sref`.",
-              "detail": "`error` is the original failure. `sref` is the reference that was loading.",
+              "description": "Reports a failure while loading or validating data from `sref`. See [error event details](/help/troubleshoot-a-page.md#error-event-details).",
+              "detail": "SefariaComponentErrorDetail",
               "cancelable": false,
               "type": {
                 "text": "CustomEvent"
@@ -880,7 +880,7 @@
               "type": {
                 "text": "string | undefined"
               },
-              "description": "The ID of the current history entry.",
+              "description": "The ID of the current visible history entry, when there is one.",
               "readonly": true
             },
             {
@@ -1013,8 +1013,8 @@
             },
             {
               "name": "sefaria-reader-error",
-              "description": "Reports a failure while loading the starting text or a text you navigate to, or when loading is disabled.",
-              "detail": "`error` is the original failure. `sref` is the reference the Reader was loading when the failure happened.",
+              "description": "Reports a failed text or connections load. See [error event details](/help/troubleshoot-a-page.md#error-event-details).",
+              "detail": "SefariaComponentErrorDetail",
               "cancelable": false,
               "type": {
                 "text": "CustomEvent"
@@ -1146,7 +1146,7 @@
           },
           "tagName": "sefaria-reader",
           "customElement": true,
-          "empty": "A Reader that has never had `sref` is blank. Its status is `empty`. A missing pane shows `Source text is not available for this entry.` or `Connections are not available for this entry.` The Reader reports a passage with no text as a source failure, not as an empty Source Card. A valid links response with no text connections shows the Connections Panel's empty message.",
+          "empty": "A Reader without `sref` is blank. A valid empty starting passage shows the Source Card's absence message without requesting connections. Both have status `empty`. A missing pane shows `Source text is not available for this entry.` or `Connections are not available for this entry.` A valid links response with no text connections shows the Connections Panel's empty message.",
           "cssProperties": [
             {
               "name": "--sefaria-surface",
@@ -1463,8 +1463,8 @@
             },
             {
               "name": "sefaria-source-card-error",
-              "description": "Reports a failure while loading or validating data from `sref`.",
-              "detail": "`error` is the original failure. `sref` is the reference that was loading.",
+              "description": "Reports a failure while loading or validating data from `sref`. See [error event details](/help/troubleshoot-a-page.md#error-event-details).",
+              "detail": "SefariaComponentErrorDetail",
               "cancelable": false,
               "type": {
                 "text": "CustomEvent"
@@ -1802,8 +1802,8 @@
           "events": [
             {
               "name": "sefaria-text-segment-error",
-              "description": "Reports a failure while loading or validating data from `sref`.",
-              "detail": "`error` is the original failure. `sref` is the reference that was loading.",
+              "description": "Reports a failure while loading or validating data from `sref`. See [error event details](/help/troubleshoot-a-page.md#error-event-details).",
+              "detail": "SefariaComponentErrorDetail",
               "cancelable": false,
               "type": {
                 "text": "CustomEvent"

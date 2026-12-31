@@ -2,6 +2,12 @@
 
 # Evidence
 
+## Acquired component error reporting
+
+On the `b61a00d2ae715eeecb68d316d48be0c761f656e6` OpenAPI baseline, text requests lose the validated 403 body when the component handles only 200, 400, and 404; links acquisition also drops the 403 body. Standalone elements can project documented errors without firing an event, and a Reader links failure can settle without notifying the host. Reader previously retained the last committed projection after a failed external root replacement. The linked-article preview used the absence of an event to keep a documented text error visible in the dialog. Now that those responses emit, the integration must distinguish them from transport and contract failures that close the dialog.
+
+A December 28, 2026 read-only probe sent a deliberately nonexistent API key and a cross-origin `Origin` header to the public API. Text for `Micah.6.8` returned 200, text for `Micah.99.1` returned 404, and links for `Micah.6.8?with_text=0` returned 200. All three sent `x-sefaria-key-status: not_accepted` and `access-control-expose-headers: x-sefaria-key-status`. The text preflight allowed `X-API-Key`. This verifies the deployed headers; it does not reproduce an origin-restricted 403. The corrected generated 403 contract and its upstream provenance remain the transport authority.
+
 ## Unified Text Segment language selection
 
 **Maintainer decision on October 8, 2026:** replace Text Segment's mutually exclusive strict-language and preferred-translation inputs outright in the next alpha. The maintainer then chose the simpler name `language`, rather than `version-language`, for the unified input. One optional `language` selects either original or translated text; omission retains primary selection. Full language-family names remain the transport vocabulary. Exact edition and fallback policy remain independent inputs. This supersedes the Text Segment split recorded under preferred translation selection below, not the translation-side preference on two-sided components.

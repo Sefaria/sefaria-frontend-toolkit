@@ -1710,6 +1710,7 @@
             "ConnectionsRequest",
             "ReaderPane",
             "SefariaBilingualSegment",
+            "SefariaComponentErrorDetail",
             "SefariaConnectionsPanel",
             "SefariaDataLoader",
             "SefariaDataLoaderResponse",

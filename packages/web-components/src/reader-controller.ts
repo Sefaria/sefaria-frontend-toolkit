@@ -1,13 +1,14 @@
-import {
-  related,
-  type CoreLinkResponse,
-  type CoreV3TextsResponse,
-  type SefariaClient,
-} from "@sefaria/api-client";
+import type { SefariaClient } from "@sefaria/api-client";
 
-import type { SefariaDataLoader } from "./data-source.js";
-import { validateSuppliedComponentData } from "./component-controller.js";
-import { createConnectionsQuery } from "./connections-request.js";
+import type { SefariaDataLoader, SefariaDataSource } from "./data-source.js";
+import { acquireConnectionsResponse } from "./connections-request.js";
+import {
+  ComponentResponseError,
+  componentLoadErrorDetail,
+  componentLoadMessage,
+  type ComponentLoadResponse,
+  type SefariaComponentErrorDetail,
+} from "./load-errors.js";
 import {
   CONNECTIONS_PAGE_SIZE,
   type ConnectionsProjection,
@@ -63,13 +64,14 @@ export interface ReaderControllerRecordLoader {
   loadSource(
     request: SourceCardRequest,
     signal: AbortSignal,
-    progress?: SelectedTextProgress,
+    progress?: ReaderSourcePhaseProgress,
   ): Promise<ReaderSourceContent>;
   /** Loads admitted connections content for the exact request and projection. */
   loadConnections(
     request: ConnectionsRequest,
     projection: ConnectionsProjection,
     signal: AbortSignal,
+    progress?: { received?: ComponentLoadResponse },
   ): Promise<ReaderConnectionsContent>;
 }
 
@@ -95,8 +97,9 @@ export class ReaderControllerError extends Error {
     code: ReaderControllerErrorCode,
     message: string,
     status?: 400 | 404,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = "ReaderControllerError";
     this.code = code;
     if (status !== undefined) this.status = status;
@@ -152,16 +155,47 @@ export interface ReaderControllerLoadOptions extends ReaderSessionOptions {
   readonly connections?: ReaderControllerInitialConnections;
   /** Internal in-flight source qualification retained only across disconnection. */
   readonly sourceProgress?: ReaderSourceProgress;
+  /** Private element notification for current load outcomes. */
+  readonly diagnostics?: ReaderLoadDiagnostics;
 }
+
+/** Identifies the Reader request that owns an acquired-load failure. */
+export type ReaderLoadPhase = "root" | "navigation" | "connections";
+
+/** Lets the owning element stop a stale load and hear how each load ended. */
+interface ReaderLoadDiagnostics {
+  /** Whether a load may still publish. Abandons it when the element's inputs changed. */
+  readonly continueLoad: () => boolean;
+  /** Runs after the snapshot for the same failure, because a snapshot can clear the element's failure. */
+  readonly failed: (
+    detail: SefariaComponentErrorDetail,
+    phase: ReaderLoadPhase,
+  ) => void;
+  readonly ignoredKey: () => void;
+  readonly rootCommitted: (sref: string, entryId: string) => void;
+}
+
+const silentDiagnostics: ReaderLoadDiagnostics = {
+  continueLoad: () => true,
+  failed: () => undefined,
+  ignoredKey: () => undefined,
+  rootCommitted: () => undefined,
+};
+
+type ReaderSourcePhaseProgress = SelectedTextProgress & {
+  received?: ComponentLoadResponse;
+};
 
 /** Private-module progress for one target/context qualification, not a response cache. */
 export interface ReaderSourceProgress {
   /** Missing-language decision for the requested target. */
-  readonly target: SelectedTextProgress;
+  readonly target: ReaderSourcePhaseProgress;
   /** Missing-language decision for its containing context. */
-  readonly context: SelectedTextProgress;
+  readonly context: ReaderSourcePhaseProgress;
   /** Already-qualified target retained while its context is interrupted. */
   targetContent?: ReaderSourceContent;
+  /** Response for the phase currently being qualified. */
+  received?: ComponentLoadResponse | undefined;
 }
 
 function newSourceProgress(): ReaderSourceProgress {
@@ -323,62 +357,23 @@ type Listener = (snapshot: ReaderControllerSnapshot) => void;
 export function createSefariaReaderRecordLoader(
   client: SefariaClient,
 ): ReaderControllerRecordLoader {
-  return {
-    loadSource: async (request, signal, progress) => {
-      const response = await acquireSelectedText(
-        { kind: "client", client },
-        request.tref,
-        serializeSourceCardSelectors(request),
-        request.translationLanguage,
-        request.translationFallback ?? "default",
-        signal,
-        progress,
-      );
-      if (response.status === 200)
-        return createReaderSourceContent(response.payload, request);
-      throw new ReaderControllerError(
-        "source-http",
-        response.payload.error,
-        response.status,
-      );
-    },
-    loadConnections: async (request, projection, signal) => {
-      const result = await related.getLinks({
-        client,
-        path: { tref: request.tref },
-        query: createConnectionsQuery(request),
-        signal,
-      });
-      if (result.data !== undefined) {
-        return createReaderConnectionsContent(result.data, request, projection);
-      }
-      if (result.error !== undefined && result.response.status === 400) {
-        return createReaderConnectionsContent(
-          result.error,
-          request,
-          projection,
-          400,
-        );
-      }
-      throw new Error(
-        `The links request failed with HTTP ${result.response.status}.`,
-      );
-    },
-  };
+  return createReaderRecordLoader({ kind: "client", client });
 }
 
 /** Creates a host-loader Reader data source without browser fallback. */
 export function createCustomReaderRecordLoader(
   loader: SefariaDataLoader,
 ): ReaderControllerRecordLoader {
+  return createReaderRecordLoader({ kind: "custom", loader });
+}
+
+function createReaderRecordLoader(
+  source: SefariaDataSource,
+): ReaderControllerRecordLoader {
   return {
     loadSource: async (request, signal, progress) => {
-      if (loader.getText === undefined) {
-        throw new Error("The selected data source does not support text.");
-      }
-
       const response = await acquireSelectedText(
-        { kind: "custom", loader },
+        source,
         request.tref,
         serializeSourceCardSelectors(request),
         request.translationLanguage,
@@ -387,57 +382,31 @@ export function createCustomReaderRecordLoader(
         progress,
       );
       if (response.status === 200) {
-        const payload = validateSuppliedComponentData<CoreV3TextsResponse>(
-          { method: "GET", path: "/api/v3/texts/{tref}", status: 200 },
-          response.payload,
-        );
-        return createReaderSourceContent(payload, request);
+        if (progress !== undefined) progress.received = response;
+        try {
+          return createReaderSourceContent(response.payload, request);
+        } catch (cause) {
+          throw new ComponentResponseError("unusable-response", response, {
+            cause,
+          });
+        }
       }
-      if (response.status === 400 || response.status === 404) {
-        const payload = validateSuppliedComponentData<{
-          readonly error: string;
-        }>(
-          {
-            method: "GET",
-            path: "/api/v3/texts/{tref}",
-            status: response.status,
-          },
-          response.payload,
-        );
-        throw new ReaderControllerError(
-          "source-http",
-          payload.error,
-          response.status,
-        );
-      }
-      throw new Error(`Unsupported Reader source status ${response.status}.`);
+      throw new ReaderControllerError(
+        "source-http",
+        response.payload.error,
+        response.status,
+        { cause: new ComponentResponseError("api-error", response) },
+      );
     },
-    loadConnections: async (request, projection, signal) => {
-      if (loader.getLinks === undefined) {
-        throw new Error("The selected data source does not support links.");
-      }
-      const response = await loader.getLinks(
-        {
-          sref: request.tref,
-          withText: request.withText !== false,
-        },
+    loadConnections: async (request, projection, signal, progress) => {
+      const response = await acquireConnectionsResponse(
+        source,
+        request,
         signal,
       );
-      if (response.status !== 200 && response.status !== 400) {
-        throw new Error(
-          `Unsupported Reader connections status ${response.status}.`,
-        );
-      }
-      const payload = validateSuppliedComponentData<CoreLinkResponse>(
-        {
-          method: "GET",
-          path: "/api/links/{tref}",
-          status: response.status,
-        },
-        response.payload,
-      );
+      if (progress !== undefined) progress.received = response;
       return createReaderConnectionsContent(
-        payload,
+        response.payload,
         request,
         projection,
         response.status,
@@ -467,11 +436,17 @@ export async function loadReaderControllerProgressively(
       signal,
       undefined,
       options.sourceProgress,
+      true,
     );
   } catch (error) {
     throwIfAborted(signal);
     if (error instanceof ReaderControllerError) throw error;
-    throw new ReaderControllerError("source-transport", errorMessage(error));
+    throw new ReaderControllerError(
+      "source-transport",
+      errorMessage(error),
+      undefined,
+      { cause: error },
+    );
   }
   throwIfAborted(signal);
   const controller = new ReaderControllerImpl(
@@ -489,6 +464,9 @@ export async function loadReaderControllerProgressively(
   );
   onSource(controller);
   try {
+    throwIfAborted(signal);
+    if (sourceObservedIgnoredKey(options.sourceProgress))
+      options.diagnostics?.ignoredKey();
     if (destination.selectedRef === undefined) return controller;
     await controller.loadInitialConnections(
       {
@@ -542,6 +520,7 @@ export function createReaderController(
 class ReaderControllerImpl implements ReaderController {
   #session: ReaderSession;
   readonly #dataSource: ReaderControllerRecordLoader;
+  readonly #diagnostics: ReaderLoadDiagnostics;
   #task: ReaderControllerTask = { state: "idle" };
   #snapshot: ReaderControllerSnapshot;
   #reader: ReaderViewModel;
@@ -560,11 +539,12 @@ class ReaderControllerImpl implements ReaderController {
   constructor(
     seed: ReaderEntrySeed,
     dataSource: ReaderControllerRecordLoader,
-    options: ReaderControllerSeedOptions,
+    options: ReaderControllerSeedOptions &
+      Pick<ReaderControllerLoadOptions, "diagnostics">,
   ) {
-    requireNavigableSeed(seed);
     this.#session = createReaderSession(seed, options);
     this.#dataSource = dataSource;
+    this.#diagnostics = options.diagnostics ?? silentDiagnostics;
     this.#seedTranslationLanguage =
       options.translationLanguage === undefined
         ? undefined
@@ -596,18 +576,31 @@ class ReaderControllerImpl implements ReaderController {
   ): Promise<void> {
     const targetRequest = normalizeSourceRequest(request);
     validateRootOptions(options);
+    const active = this.startPhysicalOperation();
     const retained = (
       this.#session as ReaderSessionWithRetainedSourceRoot
     ).replaceRootFromCurrentSource(targetRequest, options.presentation);
     if (retained !== undefined) {
       if (retained.state === "rejected") {
         this.#session = retained.session;
-        this.failTask(retained.reason, retained.message);
+        try {
+          await this.failLoad(
+            new ReaderControllerError(retained.reason, retained.message),
+            targetRequest.tref,
+            "root",
+            active,
+          );
+        } finally {
+          this.finishPhysicalOperation(active);
+        }
         return;
       }
-      const active = this.startPhysicalOperation();
       this.#session = retained.session;
       this.#task = { state: "idle" };
+      this.#diagnostics.rootCommitted(
+        targetRequest.tref,
+        this.#session.view.currentEntryId,
+      );
       this.publish();
       try {
         await this.loadConnections(
@@ -624,7 +617,6 @@ class ReaderControllerImpl implements ReaderController {
       }
       return;
     }
-    const active = this.startPhysicalOperation();
     this.#pendingSourceRequest = targetRequest;
     this.replaceTask({
       state: "loading-source",
@@ -639,8 +631,9 @@ class ReaderControllerImpl implements ReaderController {
         active.controller.signal,
         undefined,
         this.#sourceProgress,
+        true,
       );
-      if (!this.isActive(active)) return;
+      if (!this.continueOperation(active)) return;
       const replaced = this.#session.replaceRoot({
         source: destination.content,
         ...(destination.selectedPosition === undefined
@@ -652,11 +645,22 @@ class ReaderControllerImpl implements ReaderController {
       });
       this.#session = replaced.session;
       if (replaced.state === "rejected") {
-        this.failTask(replaced.reason, replaced.message);
+        await this.failLoad(
+          new ReaderControllerError(replaced.reason, replaced.message),
+          targetRequest.tref,
+          "root",
+          active,
+          this.#sourceProgress.received,
+        );
         return;
       }
       this.#task = { state: "idle" };
+      this.#diagnostics.rootCommitted(
+        targetRequest.tref,
+        this.#session.view.currentEntryId,
+      );
       this.publish();
+      this.reportSourceKeyStatus(active);
       if (destination.selectedRef !== undefined) {
         await this.loadConnections(
           this.#session.view.currentEntryId,
@@ -669,8 +673,14 @@ class ReaderControllerImpl implements ReaderController {
         );
       }
     } catch (error) {
-      if (!this.isActive(active)) return;
-      this.failTask(classifySourceError(error), errorMessage(error), error);
+      if (!this.continueOperation(active)) return;
+      await this.failLoad(
+        error,
+        targetRequest.tref,
+        "root",
+        active,
+        this.#sourceProgress.received,
+      );
     } finally {
       this.finishPhysicalOperation(active);
     }
@@ -680,13 +690,17 @@ class ReaderControllerImpl implements ReaderController {
     this.requireCurrent(action.originEntryId);
     const selectedRef = this.requireSourceSelection(action);
     const active = this.startPhysicalOperation();
-    const selected = this.apply(
-      this.#session.selectSourcePosition(action.originEntryId, action.position),
+    const selected = this.#session.selectSourcePosition(
+      action.originEntryId,
+      action.position,
     );
-    if (!selected) {
+    if (selected.state === "rejected") {
+      this.apply(selected);
       this.finishPhysicalOperation(active);
       return;
     }
+    // Publish the selection together with its pending connections, never beside the previous verse's.
+    this.#session = selected.session;
     await this.loadConnections(
       action.originEntryId,
       normalizeConnectionsRequest({ tref: selectedRef, withText: true }),
@@ -728,7 +742,7 @@ class ReaderControllerImpl implements ReaderController {
         this.#dataSource,
         active.controller.signal,
         (effectiveRequest) => {
-          if (!this.isActive(active)) return;
+          if (!this.continueOperation(active)) return;
           const begun = this.requireApplied(
             this.#session.beginSourceNavigation(
               action.originEntryId,
@@ -740,12 +754,20 @@ class ReaderControllerImpl implements ReaderController {
           this.#operationId = sourceOperationId;
         },
         this.#sourceProgress,
+        true,
       );
-      if (!this.isActive(active)) return;
+      if (!this.continueOperation(active)) return;
       if (!sourceOperationId) {
-        this.failTask(
+        const error = new ReaderControllerError(
           "source-unavailable",
           "Source navigation did not establish an effective request.",
+        );
+        await this.failLoad(
+          error,
+          targetRequest.tref,
+          "navigation",
+          active,
+          this.#sourceProgress.received,
         );
         return;
       }
@@ -758,16 +780,24 @@ class ReaderControllerImpl implements ReaderController {
             : { selectedPosition: destination.selectedPosition }),
           presentation: this.#session.view.current.presentation,
         },
+        true,
       );
       this.#session = completed.session;
       if (completed.state === "rejected") {
         this.cancelSessionOperation();
-        this.failTask(completed.reason, completed.message);
+        await this.failLoad(
+          new ReaderControllerError(completed.reason, completed.message),
+          targetRequest.tref,
+          "navigation",
+          active,
+          this.#sourceProgress.received,
+        );
         return;
       }
       this.#operationId = undefined;
       this.#task = { state: "idle" };
       this.publish();
+      this.reportSourceKeyStatus(active);
       if (destination.selectedRef !== undefined) {
         await this.loadConnections(
           this.#session.view.currentEntryId,
@@ -780,9 +810,15 @@ class ReaderControllerImpl implements ReaderController {
         );
       }
     } catch (error) {
-      if (!this.isActive(active)) return;
+      if (!this.continueOperation(active)) return;
       this.cancelSessionOperation();
-      this.failTask(classifySourceError(error), errorMessage(error));
+      await this.failLoad(
+        error,
+        targetRequest.tref,
+        "navigation",
+        active,
+        this.#sourceProgress.received,
+      );
     } finally {
       this.finishPhysicalOperation(active);
     }
@@ -890,7 +926,9 @@ class ReaderControllerImpl implements ReaderController {
     this.assertUsable();
     if (suspension.kind === "root") {
       this.#resumeSourceProgress = suspension.sourceProgress;
-      await this.replaceRoot(suspension.request);
+      await this.replaceRoot(suspension.request, {
+        presentation: this.#session.view.current.presentation,
+      });
       return;
     }
     if (suspension.kind === "navigation") {
@@ -945,7 +983,7 @@ class ReaderControllerImpl implements ReaderController {
     projection: ConnectionsProjection,
     active: ActiveOperation,
   ): Promise<void> {
-    if (!this.isActive(active)) return;
+    if (!this.continueOperation(active)) return;
     const normalizedProjection = normalizeProjection(projection);
     const begun = this.requireApplied(
       this.#session.beginConnections(
@@ -962,13 +1000,16 @@ class ReaderControllerImpl implements ReaderController {
       originEntryId: entryId,
       request,
     });
+    const progress: { received?: ComponentLoadResponse } = {};
     try {
       const content = await this.#dataSource.loadConnections(
         request,
         normalizedProjection,
         active.controller.signal,
+        progress,
       );
-      if (!this.isActive(active)) return;
+      if (!this.continueOperation(active)) return;
+      requireLoadedConnections(content, progress.received);
       const completed = this.#session.completeConnections(
         begun.value.operationId,
         content,
@@ -976,17 +1017,35 @@ class ReaderControllerImpl implements ReaderController {
       this.#session = completed.session;
       if (completed.state === "rejected") {
         this.cancelSessionOperation();
-        this.failTask(completed.reason, completed.message);
+        await this.failLoad(
+          new ReaderControllerError(completed.reason, completed.message),
+          request.tref,
+          "connections",
+          active,
+          progress.received,
+        );
         return;
       }
       this.#operationId = undefined;
       this.#task = { state: "idle" };
       this.publish();
+      if (
+        this.continueOperation(active) &&
+        progress.received?.keyStatus === "not_accepted"
+      )
+        this.#diagnostics.ignoredKey();
     } catch (error) {
-      if (!this.isActive(active)) return;
+      if (!this.continueOperation(active)) return;
+      const detail = await componentLoadErrorDetail(
+        error,
+        request.tref,
+        active.controller.signal,
+        progress.received,
+      );
+      if (!this.continueOperation(active)) return;
       const failed = this.#session.failConnections(
         begun.value.operationId,
-        errorMessage(error),
+        componentLoadMessage(detail),
       );
       this.#operationId = undefined;
       this.#session = failed.session;
@@ -996,8 +1055,38 @@ class ReaderControllerImpl implements ReaderController {
         this.#task = { state: "idle" };
         this.publish();
       }
+      if (this.continueOperation(active))
+        this.#diagnostics.failed(detail, "connections");
     } finally {
       this.finishPhysicalOperation(active);
+    }
+  }
+
+  private async failLoad(
+    error: unknown,
+    sref: string,
+    phase: ReaderLoadPhase,
+    active: ActiveOperation,
+    received?: ComponentLoadResponse,
+  ): Promise<void> {
+    if (!this.continueOperation(active)) return;
+    const detail = await componentLoadErrorDetail(
+      readerLoadCause(error),
+      sref,
+      active.controller.signal,
+      received,
+    );
+    if (!this.continueOperation(active)) return;
+    this.failTask(classifySourceError(error), errorMessage(error), error);
+    if (this.continueOperation(active)) this.#diagnostics.failed(detail, phase);
+  }
+
+  private reportSourceKeyStatus(active: ActiveOperation): void {
+    if (
+      this.continueOperation(active) &&
+      sourceObservedIgnoredKey(this.#sourceProgress)
+    ) {
+      this.#diagnostics.ignoredKey();
     }
   }
 
@@ -1037,11 +1126,12 @@ class ReaderControllerImpl implements ReaderController {
     }
   }
 
-  private isActive(active: ActiveOperation): boolean {
+  private continueOperation(active: ActiveOperation): boolean {
     return (
       !active.controller.signal.aborted &&
       active.generation === this.#generation &&
-      !this.#disposed
+      !this.#disposed &&
+      this.#diagnostics.continueLoad()
     );
   }
 
@@ -1083,7 +1173,9 @@ class ReaderControllerImpl implements ReaderController {
       this.failTask(transition.reason, transition.message);
       return false;
     }
-    this.#task = { state: "idle" };
+    if (readerChanged && this.#task.state === "error") {
+      this.#task = { state: "idle" };
+    }
     this.publish(readerChanged);
     return true;
   }
@@ -1132,7 +1224,10 @@ class ReaderControllerImpl implements ReaderController {
     return deepFreeze({
       reader: this.#reader,
       presentation: view.current.presentation,
-      task: { ...this.#task },
+      task:
+        this.#task.state === "error"
+          ? Object.freeze({ ...this.#task })
+          : { ...this.#task },
     });
   }
 
@@ -1170,12 +1265,20 @@ export async function resolveReaderSource(
   signal: AbortSignal,
   onEffectiveRequest?: (request: SourceCardRequest) => void,
   progress: ReaderSourceProgress = newSourceProgress(),
+  /** The public facade leaves this off, so it still rejects empty passages. */
+  allowEmpty = false,
 ): Promise<ReaderResolvedSource> {
+  progress.received = undefined;
   const target =
     progress.targetContent ??
     (await dataSource.loadSource(request, signal, progress.target));
   throwIfAborted(signal);
+  progress.received = progress.target.received;
   requireMatchingRequest(target.request, request);
+  if (allowEmpty && target.viewModel.state === "empty") {
+    onEffectiveRequest?.(target.request);
+    return { content: target, record: getReaderSourceRecord(target) };
+  }
   const targetData = requireNavigable(target, request.tref);
   progress.targetContent = target;
   let selectedRef =
@@ -1191,22 +1294,23 @@ export async function resolveReaderSource(
   }
   let content = target;
   let navigation = targetData.navigation;
-  if (navigation.state === "context-required") {
-    const effective = withTref(request, navigation.contextRef);
+  const contextRef =
+    navigation.state === "context-required"
+      ? navigation.contextRef
+      : targetData.viewModel.header.ref !== navigation.sectionRef
+        ? navigation.sectionRef
+        : undefined;
+  if (contextRef !== undefined) {
+    const effective = withTref(request, contextRef);
     onEffectiveRequest?.(effective);
+    progress.received = undefined;
     content = await dataSource.loadSource(effective, signal, progress.context);
     throwIfAborted(signal);
+    progress.received = progress.context.received;
     requireMatchingRequest(content.request, effective);
-    navigation = requireAvailable(
-      requireNavigable(content, effective.tref).navigation,
-      effective.tref,
-    );
-  } else if (targetData.viewModel.header.ref !== navigation.sectionRef) {
-    const effective = withTref(request, navigation.sectionRef);
-    onEffectiveRequest?.(effective);
-    content = await dataSource.loadSource(effective, signal, progress.context);
-    throwIfAborted(signal);
-    requireMatchingRequest(content.request, effective);
+    if (allowEmpty && content.viewModel.state === "empty") {
+      return { content, record: getReaderSourceRecord(content) };
+    }
     navigation = requireAvailable(
       requireNavigable(content, effective.tref).navigation,
       effective.tref,
@@ -1238,6 +1342,18 @@ export async function resolveReaderSource(
   };
 }
 
+function requireLoadedConnections(
+  content: ReaderConnectionsContent,
+  received: ComponentLoadResponse | undefined,
+): void {
+  const { viewModel } = content;
+  if (viewModel.state !== "error") return;
+  if (received !== undefined && viewModel.errorKind !== "projection") {
+    throw new ComponentResponseError("api-error", received);
+  }
+  throw new Error(viewModel.message);
+}
+
 function requireNavigable(
   content: ReaderSourceContent,
   label: string,
@@ -1249,6 +1365,9 @@ function requireNavigable(
   >;
 } {
   const viewModel = content.viewModel;
+  if (viewModel.state === "error") {
+    throw new ReaderControllerError("source-unavailable", viewModel.message);
+  }
   if (
     (viewModel.state !== "data" && viewModel.state !== "empty") ||
     !viewModel.navigation
@@ -1395,6 +1514,22 @@ function withTref(request: SourceCardRequest, tref: string): SourceCardRequest {
 function classifySourceError(error: unknown): ReaderControllerErrorCode {
   if (error instanceof ReaderControllerError) return error.code;
   return "source-transport";
+}
+
+/** Removes the Reader wrapper without dropping a transport or validation cause. */
+export function readerLoadCause(error: unknown): unknown {
+  return error instanceof ReaderControllerError && Object.hasOwn(error, "cause")
+    ? error.cause
+    : error;
+}
+
+function sourceObservedIgnoredKey(
+  progress: ReaderSourceProgress | undefined,
+): boolean {
+  return (
+    progress?.target.ignoredKey === true ||
+    progress?.context.ignoredKey === true
+  );
 }
 
 function errorMessage(error: unknown): string {

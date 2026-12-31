@@ -1,7 +1,12 @@
-import { createSefariaClient, type SefariaClient } from "@sefaria/api-client";
+import {
+  SefariaContractError,
+  createSefariaClient,
+  type SefariaClient,
+} from "@sefaria/api-client";
 import "@sefaria/web-components";
 import type {
   SefariaDataSource,
+  SefariaComponentErrorDetail,
   SefariaSourceCard,
 } from "@sefaria/web-components";
 
@@ -114,13 +119,18 @@ export function startLinkedArticle(
     card.addEventListener(
       "sefaria-source-card-error",
       (event: Event) => {
-        const { error, sref } = (
-          event as CustomEvent<{
-            readonly error: unknown;
-            readonly sref: string;
-          }>
-        ).detail;
+        const {
+          error,
+          sref,
+          status: responseStatus,
+        } = (event as CustomEvent<SefariaComponentErrorDetail>).detail;
         if (active !== preview || card.sref !== sref) return;
+        if (
+          responseStatus !== undefined &&
+          responseStatus >= 400 &&
+          !(error instanceof SefariaContractError)
+        )
+          return;
         preview.close();
         status.textContent =
           error instanceof Error ? error.message : String(error);

@@ -69,7 +69,7 @@ The Reader's status covers its main passage. Its connections can still be loadin
 
 An element can finish before your script listens. So it keeps its state in `status` instead of firing a one-time ready event you could miss.
 
-Each element also has an error event named `sefaria-<element>-error` for particular failures, such as a failed request. The element may show the same error on the page too. Not every error fires the event.
+Each element fires `sefaria-<element>-error` when a load fails. The page shows an alert for the visitor. The event includes [diagnostic details for your code](/help/troubleshoot-a-page.md#error-event-details).
 
 Some elements send interaction events that your page can listen to. Examples are a Source Card selection or a Connections Panel category change. See [Troubleshoot a page](/help/troubleshoot-a-page.md), [Component events](/reference/components.md#events), and [Make components respond to each other](/across-components/make-components-respond-to-each-other.md).
 

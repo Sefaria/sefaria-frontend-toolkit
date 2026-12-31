@@ -72,7 +72,7 @@ The host owns the dialog's accessible name, initial close-button focus, responsi
 
 The page uses an explicit cache-disabled client data source. Source Card owns validation, private preparation, loading/empty/partial states, cancellation, and stale-result suppression. The same active reference does not restart source. Close and destroy clear the reference and disconnect the active card; reopening starts one fresh request. A changed reference supersedes pending work. Late completion or a queued close from an obsolete opening must not affect a newer preview.
 
-Current `sefaria-source-card-error` closes the dialog, returns focus, and announces the original failure in visible host status; only another eligible activation retries. The host removes only its own nodes and listeners and restores any accessibility attributes it replaced on authored links. Destroy is idempotent. Missing originating links do not cause focus errors.
+Documented text HTTP errors stay in the dialog and use Source Card's alert. A current transport or contract failure closes the dialog, returns focus, and announces the original failure in visible host status. Only another eligible activation retries. The host removes only its own nodes and listeners and restores any accessibility attributes it replaced on authored links. Destroy is idempotent. Missing originating links do not cause focus errors.
 
 The integration does not detect citations, extract article text, submit a Linker task, poll, hover-activate, bulk preload, rewrite prose, or install a global script.
 

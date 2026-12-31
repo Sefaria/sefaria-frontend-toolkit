@@ -183,7 +183,7 @@ test("lets the element own source failures without duplicate host announcements"
 
   expect(
     card.shadowRoot?.querySelector('[role="alert"]')?.textContent,
-  ).toContain("Network unavailable.");
+  ).toContain("This content couldn't be loaded.");
   expect(container.querySelector("#load-error")).toBeNull();
   expect(container.querySelectorAll('[role="alert"]')).toHaveLength(0);
 });

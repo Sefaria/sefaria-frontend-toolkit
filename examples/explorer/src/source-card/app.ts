@@ -38,17 +38,12 @@ export function startSourceCardLiveDemo(
   );
   const displayForm = requireElement<HTMLFormElement>(root, "#display-form");
   const requestState = requireElement<HTMLElement>(root, "#request-state");
-  const hostError = requireElement<HTMLElement>(root, "#host-error");
-  const resultContent = requireElement<HTMLElement>(
-    root,
-    "#source-card-content",
-  );
   const result = requireElement<SefariaSourceCard>(root, "#source-card-result");
   let activeLoad = 0;
-  let sourceError: unknown;
   result.addEventListener("sefaria-source-card-error", (event) => {
-    sourceError = (event as CustomEvent<{ readonly error: unknown }>).detail
-      .error;
+    console.error(
+      (event as CustomEvent<{ readonly error: unknown }>).detail.error,
+    );
   });
 
   const applyDisplaySettings = (): void => {
@@ -73,14 +68,9 @@ export function startSourceCardLiveDemo(
       translationLanguageInput.value,
     );
     const loadId = ++activeLoad;
-    const hadCommittedContent = result.status === "ready";
-    resultContent.hidden = false;
     requestState.dataset.state = "loading";
     requestState.textContent = `Loading ${request.tref} from Sefaria.`;
-    hostError.hidden = true;
-    hostError.textContent = "";
     submitButton.disabled = true;
-    sourceError = undefined;
     result.source = source;
     if (result.sref === request.tref) {
       result.setAttribute("sref", "");
@@ -106,7 +96,7 @@ export function startSourceCardLiveDemo(
     await waitForTerminalStatus(result, loadId, () => activeLoad);
     if (loadId !== activeLoad) return;
 
-    if (sourceError === undefined) {
+    if (result.status !== "error") {
       requestState.dataset.state = result.status;
       const itemCount =
         result.shadowRoot?.querySelectorAll(".items > [data-position]")
@@ -115,19 +105,11 @@ export function startSourceCardLiveDemo(
         result.status === "ready"
           ? `${request.tref} produced ${itemCount} items. See the edition attribution for the selected language.`
           : `${request.tref} produced ${result.status}.`;
-    } else if (sourceError !== undefined) {
+    } else {
       requestState.dataset.state = "error";
       requestState.textContent = `${request.tref} could not complete.`;
-      if (!hadCommittedContent) {
-        resultContent.hidden = true;
-      }
-
-      hostError.hidden = false;
-      hostError.textContent =
-        sourceError instanceof Error
-          ? sourceError.message
-          : String(sourceError);
     }
+
     submitButton.disabled = false;
   };
 

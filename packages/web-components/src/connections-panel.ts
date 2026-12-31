@@ -480,6 +480,13 @@ function validateInputs(
 ): void {
   if (request.tref.trim().length === 0)
     throw new TypeError("Connections reference must not be blank.");
+  validateConnectionsProjection(projection);
+}
+
+/** Validates local display inputs independently of an acquired capture. */
+export function validateConnectionsProjection(
+  projection: ConnectionsProjection,
+): void {
   const page = projection.page ?? 0;
   if (
     !Number.isSafeInteger(page) ||

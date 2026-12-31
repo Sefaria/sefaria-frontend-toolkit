@@ -22,6 +22,14 @@ import {
 } from "./bilingual-pair.js";
 import { validateSuppliedComponentData } from "./component-controller.js";
 import {
+  ComponentResponseError,
+  captureLoadInputs,
+  componentLoadErrorDetail,
+  componentLoadMessage,
+  warnIgnoredKey,
+  type ComponentLoadResponse,
+} from "./load-errors.js";
+import {
   getPreparedState,
   setPreparedState,
   usesConnectionSelectionLabels,
@@ -47,6 +55,16 @@ import {
   type SelectedTextProgress,
 } from "./translation-selection.js";
 
+const loadInputs = [
+  "sref",
+  "data",
+  "source",
+  "primaryVersionTitle",
+  "translationLanguage",
+  "translationFallback",
+  "translationVersionTitle",
+] as const;
+
 /**
  * Shows a passage as a card. The card has a heading, the text in the primary edition, a translation, and the title of each edition shown. When an edition's source is a valid http(s) address, the title links to it. Any other source appears as plain text.
  *
@@ -54,8 +72,8 @@ import {
  * @empty The element shows its empty state when the response has no text for either side. The card keeps its heading and edition details. It shows why each side is missing, such as `No primary text is available.`
  * @fires sefaria-source-select - Reports that a reader selected one item in the source card.
  * @eventDetail sefaria-source-select - `position` is the selected segment's position as an array of numbers. `ref` is its reference.
- * @fires sefaria-source-card-error - Reports a failure while loading or validating data from `sref`.
- * @eventDetail sefaria-source-card-error - `error` is the original failure. `sref` is the reference that was loading.
+ * @fires sefaria-source-card-error - Reports a failure while loading or validating data from `sref`. See [error event details](/help/troubleshoot-a-page.md#error-event-details).
+ * @eventDetail sefaria-source-card-error - SefariaComponentErrorDetail
  */
 export class SefariaSourceCard extends SefariaElement {
   /** Lit property metadata for declarative data and presentation state. */
@@ -374,8 +392,9 @@ export class SefariaSourceCard extends SefariaElement {
   #resumeOnConnect = false;
   #interruptedProgress: SelectedTextProgress | undefined;
   #committedViewModel: SourceCardViewModel | undefined;
+  #committedRef: string | undefined;
   #ownedViewModel: SourceCardViewModel | undefined;
-  #statusOverride: SefariaElementStatus | undefined;
+  #loadAlert: string | undefined;
 
   constructor() {
     super();
@@ -422,19 +441,11 @@ export class SefariaSourceCard extends SefariaElement {
 
   /** Loading state: `"empty"`, `"loading"`, `"ready"` or `"error"`. */
   get status(): SefariaElementStatus {
-    return this.#statusOverride ?? statusOf(this.#viewModel);
+    return this.#loadAlert === undefined ? statusOf(this.#viewModel) : "error";
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
-    if (
-      changed.has("sref") ||
-      changed.has("data") ||
-      changed.has("source") ||
-      changed.has("primaryVersionTitle") ||
-      changed.has("translationLanguage") ||
-      changed.has("translationFallback") ||
-      changed.has("translationVersionTitle")
-    ) {
+    if (loadInputs.some((key) => changed.has(key))) {
       this.#interruptedProgress = undefined;
       this.#resumeOnConnect = false;
       this.#reconcile();
@@ -467,6 +478,7 @@ export class SefariaSourceCard extends SefariaElement {
         return html`<p role="alert">${viewModel.message}</p>`;
       case "empty":
         return html`
+          ${this.#loadAlert === undefined ? nothing : html`<p role="alert">${this.#loadAlert}</p>`}
           ${this.#renderHeader(viewModel.header)}
           <p role="status" aria-live="polite">
             ${viewModel.absent.map((side) => side.message).join(" ")}
@@ -476,6 +488,7 @@ export class SefariaSourceCard extends SefariaElement {
       case "data": {
         const absentMessages = this.#absentMessages(viewModel);
         return html`
+          ${this.#loadAlert === undefined ? nothing : html`<p role="alert">${this.#loadAlert}</p>`}
           ${this.#renderHeader(viewModel.header)}
           ${
             absentMessages.length === 0
@@ -516,7 +529,7 @@ export class SefariaSourceCard extends SefariaElement {
       this.#declarativeActive = true;
       this.#cancelActive("Superseded by supplied source-card data.");
       try {
-        this.#commit(this.#project(this.data, 200));
+        this.#commit(this.#project(this.data));
       } catch (error) {
         this.#commit({
           state: "error",
@@ -566,6 +579,14 @@ export class SefariaSourceCard extends SefariaElement {
       readonly progress: SelectedTextProgress;
     },
   ): Promise<void> {
+    const signal = active.controller.signal;
+    const matchesInputs = captureLoadInputs(this, loadInputs);
+    const isCurrent = () =>
+      this.#active === active &&
+      this.isConnected &&
+      !signal.aborted &&
+      matchesInputs();
+    let received: ComponentLoadResponse | undefined;
     try {
       const request = this.#request(sref);
       const versions = serializeSourceCardSelectors(request);
@@ -573,58 +594,46 @@ export class SefariaSourceCard extends SefariaElement {
       if (source.kind === "disabled") {
         throw new Error("Sefaria data loading is disabled.");
       }
-      const response = await acquireSelectedText(
+      received = await acquireSelectedText(
         source,
         sref,
         versions,
         request.translationLanguage,
         request.translationFallback ?? "default",
-        active.controller.signal,
+        signal,
         active.progress,
       );
-      if (this.#active !== active) return;
-      const viewModel = this.#project(
-        response.payload,
-        response.status,
-        request,
-      );
-      if (this.#active !== active) return;
+      if (!isCurrent()) return;
+      if (received.status !== 200)
+        throw new ComponentResponseError("api-error", received);
+      const viewModel = this.#project(received.payload, request);
+      if (viewModel.state === "error") throw new Error(viewModel.message);
+      if (!isCurrent()) return;
       this.#active = undefined;
-      this.#commit(viewModel);
+      this.#commit(viewModel, sref);
+      if (active.progress.ignoredKey) warnIgnoredKey(this.ownerDocument);
     } catch (error) {
-      if (this.#active !== active) return;
+      if (!isCurrent()) return;
+      const detail = await componentLoadErrorDetail(
+        error,
+        sref,
+        signal,
+        received,
+      );
+      if (!isCurrent()) return;
       this.#active = undefined;
-      if (active.controller.signal.aborted) return;
-      this.#publishDataSourceFailure(error, "Source loading failed.");
+      this.#publishDataSourceFailure(sref, componentLoadMessage(detail));
       this.dispatchEvent(
         new CustomEvent("sefaria-source-card-error", {
           bubbles: true,
           composed: true,
-          detail: { error, sref },
+          detail,
         }),
       );
     }
   }
 
-  #project(
-    payload: unknown,
-    status: number,
-    request?: SourceCardRequest,
-  ): SourceCardViewModel {
-    if (status === 400 || status === 404) {
-      const validated = validateSuppliedComponentData<{
-        readonly error: string;
-      }>({ method: "GET", path: "/api/v3/texts/{tref}", status }, payload);
-      return {
-        state: "error",
-        errorKind: "http",
-        status,
-        message: validated.error,
-      };
-    }
-    if (status !== 200) {
-      throw new Error(`Unsupported text response status ${status}.`);
-    }
+  #project(payload: unknown, request?: SourceCardRequest): SourceCardViewModel {
     const validated = validateSuppliedComponentData<CoreV3TextsResponse>(
       { method: "GET", path: "/api/v3/texts/{tref}", status: 200 },
       payload,
@@ -665,31 +674,33 @@ export class SefariaSourceCard extends SefariaElement {
   }
 
   #publish(viewModel: SourceCardViewModel | undefined): void {
-    this.#statusOverride = undefined;
+    this.#loadAlert = undefined;
     this.#ownedViewModel = viewModel;
     setPreparedState(this, viewModel);
   }
 
-  #commit(viewModel: SourceCardViewModel): void {
+  #commit(viewModel: SourceCardViewModel, sref?: string): void {
     this.#committedViewModel = viewModel;
+    this.#committedRef = sref;
     this.#publish(viewModel);
   }
 
   #clear(): void {
     this.#committedViewModel = undefined;
+    this.#committedRef = undefined;
     if (this.#viewModel === this.#ownedViewModel) this.#publish(undefined);
     this.#ownedViewModel = undefined;
   }
 
-  #publishDataSourceFailure(error: unknown, fallback: string): void {
-    this.#statusOverride = "error";
-    const viewModel = this.#committedViewModel ?? {
-      state: "error",
-      errorKind: "validation",
-      message: error instanceof Error ? error.message : fallback,
-    };
-    this.#ownedViewModel = viewModel;
-    setPreparedState(this, viewModel);
+  #publishDataSourceFailure(sref: string, message: string): void {
+    const retained =
+      this.#committedRef === sref ? this.#committedViewModel : undefined;
+    if (retained?.state === "data" || retained?.state === "empty") {
+      this.#publish(retained);
+      this.#loadAlert = message;
+    } else {
+      this.#publish({ state: "error", errorKind: "validation", message });
+    }
   }
 
   #renderItem(item: SourceCardItemViewModel): TemplateResult {

@@ -331,14 +331,6 @@ export function renderReaderToolResult(
 
   let disposed = false;
   let pendingChatExport = false;
-  const onReaderError = (event: Event): void => {
-    const detail = customDetail(event);
-    const error = detail?.error;
-    status.hidden = false;
-    status.setAttribute("role", "alert");
-    status.textContent = errorMessage(error);
-  };
-  reader.addEventListener("sefaria-reader-error", onReaderError);
   const onChatExport = (event: Event): void => {
     if (disposed || pendingChatExport || interaction === undefined) return;
     const detail = customDetail(event);
@@ -385,7 +377,6 @@ export function renderReaderToolResult(
   return () => {
     disposed = true;
     reader.removeEventListener("sefaria-reader-chat-export", onChatExport);
-    reader.removeEventListener("sefaria-reader-error", onReaderError);
     reader.remove();
   };
 }

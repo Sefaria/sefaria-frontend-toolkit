@@ -133,7 +133,7 @@ describe("generated public metadata", () => {
     );
     expect(byTag.get("sefaria-reader")?.data).toBeUndefined();
     expect(byTag.get("sefaria-reader")?.empty).toContain(
-      "A Reader that has never had `sref` is blank.",
+      "A valid empty starting passage shows the Source Card's absence message without requesting connections.",
     );
 
     const readerBack = byTag
@@ -150,10 +150,10 @@ describe("generated public metadata", () => {
         .get("sefaria-text-segment")
         ?.events?.find((event) => event.name === "sefaria-text-segment-error"),
     ).toMatchObject({
-      description:
-        "Reports a failure while loading or validating data from `sref`.",
-      detail:
-        "`error` is the original failure. `sref` is the reference that was loading.",
+      description: expect.stringContaining(
+        "/help/troubleshoot-a-page.md#error-event-details",
+      ),
+      detail: "SefariaComponentErrorDetail",
       cancelable: false,
     });
     expect(

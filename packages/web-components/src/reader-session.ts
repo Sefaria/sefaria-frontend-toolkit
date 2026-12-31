@@ -356,6 +356,7 @@ export interface ReaderSession {
   completeSourceNavigation(
     operationId: string,
     seed: ReaderEntrySeed,
+    allowEmpty?: boolean,
   ): ReaderTransition;
   /** Begins host-owned connections work for an identified entry. */
   beginConnections(
@@ -726,6 +727,7 @@ class ReaderSessionImpl implements ReaderSession {
   completeSourceNavigation(
     operationId: string,
     seed: ReaderEntrySeed,
+    allowEmpty?: boolean,
   ): ReaderTransition {
     const operation = this.#state.operations.get(operationId);
     if (!operation || operation.kind !== "source") {
@@ -749,7 +751,8 @@ class ReaderSessionImpl implements ReaderSession {
         "Source navigation completion requires committed source content.",
       );
     }
-    if (seed.source.viewModel.state !== "data") {
+    const { state } = seed.source.viewModel;
+    if (state !== "data" && !(allowEmpty && state === "empty")) {
       return rejected(
         this,
         "invalid-completion",

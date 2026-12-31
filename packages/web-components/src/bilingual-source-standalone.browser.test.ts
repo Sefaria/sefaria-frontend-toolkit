@@ -15,6 +15,7 @@ import type {
 } from "./data-source.js";
 import { SefariaBilingualSegment } from "./bilingual-segment-element.js";
 import { SefariaSourceCard } from "./source-card-element.js";
+import { SefariaTextSegment } from "./text-segment-element.js";
 
 function textPayload(): CoreV3TextsResponse {
   if (!validateGetV3Texts200(micahFixture)) {
@@ -54,6 +55,74 @@ afterEach(() => {
   document.body.replaceChildren();
   vi.unstubAllGlobals();
 });
+
+test.each([
+  { Element: SefariaTextSegment, eventName: "sefaria-text-segment-error" },
+  {
+    Element: SefariaBilingualSegment,
+    eventName: "sefaria-bilingual-segment-error",
+  },
+  { Element: SefariaSourceCard, eventName: "sefaria-source-card-error" },
+] as const)(
+  "$eventName reports text API details without exposing developer copy",
+  async ({ Element, eventName }) => {
+    const cases = [
+      {
+        status: 404,
+        body: { error: "Micah ends before that passage." },
+        visitor: true,
+      },
+      {
+        status: 400,
+        body: { error: "Internal parameter diagnostic." },
+        visitor: false,
+      },
+      {
+        status: 403,
+        body: {
+          error: "Origin is not allowed.",
+          code: "origin_not_allowed",
+          help: "https://developers.sefaria.org/docs/how-to-get-and-use-a-sefaria-api-key#origin_not_allowed",
+        },
+        visitor: false,
+      },
+    ];
+    const sref = "Micah 6:8";
+    for (const { status, body, visitor } of cases) {
+      const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+        jsonResponse(body, status),
+      );
+      const element = new Element();
+      const parent = document.createElement("div");
+      const listener = vi.fn<(event: Event) => void>();
+      parent.addEventListener(eventName, listener);
+      element.sref = sref;
+      element.source = {
+        kind: "client",
+        client: createSefariaClient({ cache: false, fetch }),
+      };
+      parent.append(element);
+      document.body.append(parent);
+
+      await vi.waitFor(() => {
+        expect(listener).toHaveBeenCalledTimes(1);
+        expect(element.status).toBe("error");
+        const alert = element.shadowRoot?.querySelector('[role="alert"]');
+        expect(alert?.textContent).toContain(
+          visitor ? body.error : `HTTP ${status}`,
+        );
+        if (!visitor) expect(alert?.textContent).not.toContain(body.error);
+      });
+      expect(listener.mock.calls[0]?.[0]).toMatchObject({
+        bubbles: true,
+        composed: true,
+        detail: { sref, status, body },
+      });
+      expect(fetch).toHaveBeenCalledTimes(1);
+      parent.remove();
+    }
+  },
+);
 
 test("supplied bilingual data is authoritative and reprojects exact selectors with zero requests", async () => {
   const fetchMock = vi.fn<typeof fetch>();

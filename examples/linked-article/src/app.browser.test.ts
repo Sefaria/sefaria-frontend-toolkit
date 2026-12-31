@@ -264,6 +264,24 @@ test("preserves a documented HTTP error as visible card state", async () => {
   );
 });
 
+test.each([
+  { body: { error: 404 }, status: 404 },
+  { body: { error: "Unexpected." }, status: 500 },
+])(
+  "closes the preview for an HTTP $status response outside the contract",
+  async ({ body, status }) => {
+    const [anchor] = renderArticle();
+    start(async () => Response.json(body, { status }));
+    anchor!.click();
+    const hostStatus = document.querySelector("[data-linked-article-status]");
+    await vi.waitFor(() =>
+      expect(hostStatus?.getAttribute("role")).toBe("alert"),
+    );
+    expect(document.querySelector("dialog")).toBeNull();
+    expect(document.activeElement).toBe(anchor);
+  },
+);
+
 test("supersedes a changed reference and safely closes after the originating link is removed", async () => {
   const anchors = renderArticle();
   anchors[1]!.dataset.sefariaRef = "Micah 6:7";

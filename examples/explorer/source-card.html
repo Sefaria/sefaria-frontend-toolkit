@@ -104,9 +104,6 @@
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 0.6rem;
       }
-      #host-error {
-        color: var(--danger);
-      }
       sefaria-source-card {
         --sefaria-surface: var(--surface);
         --sefaria-fg: var(--text);
@@ -285,10 +282,7 @@
             Click Start live demo or a preset to load live data from Sefaria. No
             live data has been loaded yet.
           </p>
-          <p id="host-error" role="alert" hidden></p>
-          <div id="source-card-content">
-            <sefaria-source-card id="source-card-result"></sefaria-source-card>
-          </div>
+          <sefaria-source-card id="source-card-result"></sefaria-source-card>
         </section>
       </div>
     </main>

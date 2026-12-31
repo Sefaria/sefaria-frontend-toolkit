@@ -1,6 +1,10 @@
 import { createSefariaClient, type SefariaClient } from "@sefaria/api-client";
 import "@sefaria/web-components";
-import type { SefariaDataSource, SefariaReader } from "@sefaria/web-components";
+import type {
+  SefariaComponentErrorDetail,
+  SefariaDataSource,
+  SefariaReader,
+} from "@sefaria/web-components";
 
 /** Browser controls exposed for qualification of the supported reader path. */
 export interface ControlledReaderDemo {
@@ -19,7 +23,6 @@ export function startControlledReader(
   const tref = requireInput(form, "tref");
   const status = requireElement<HTMLElement>(root, "#status");
   const bookmarkStatus = requireElement<HTMLElement>(root, "#bookmark-status");
-  const hostError = requireElement<HTMLElement>(root, "#host-error");
   const vocalizationMode = requireElement<HTMLSelectElement>(
     root,
     "#vocalization-mode",
@@ -39,19 +42,8 @@ export function startControlledReader(
   const source: SefariaDataSource = { kind: "client", client };
   reader.source = source;
   let generation = 0;
+  let selection = 0;
   let disposed = false;
-  let readerFailure: string | undefined;
-
-  const clearError = (): void => {
-    hostError.hidden = true;
-    hostError.textContent = "";
-  };
-
-  const showError = (error: unknown): void => {
-    hostError.hidden = false;
-    hostError.textContent =
-      error instanceof Error ? error.message : String(error);
-  };
 
   const renderStatus = (attemptedRoot?: string): void => {
     const bookmarkTarget = reader.selectedRef;
@@ -66,26 +58,29 @@ export function startControlledReader(
         reader.currentEntryId !== undefined
           ? `${reader.selectedRef ?? "Reader"} remains open.`
           : `${attemptedRoot ?? reader.sref} could not be opened.`;
-      showError(
-        readerFailure ?? readerAlert(reader) ?? "Reader loading failed.",
-      );
     } else if (reader.status === "loading") {
       status.textContent = `Opening ${reader.sref}.`;
     } else if (reader.status === "ready") {
       status.textContent = `Showing ${reader.selectedRef ?? "Reader"}.`;
-      readerFailure = undefined;
-      clearError();
+    } else if (reader.currentEntryId !== undefined) {
+      status.textContent = `No text to show for ${attemptedRoot ?? reader.sref}.`;
     }
   };
   const synchronizeSelection = async (
     targetRef: string,
     actionGeneration: number,
   ): Promise<void> => {
+    const currentSelection = ++selection;
     await new Promise((resolve) => setTimeout(resolve));
-    while (!disposed && actionGeneration === generation) {
+    while (
+      !disposed &&
+      actionGeneration === generation &&
+      currentSelection === selection
+    ) {
       await reader.updateComplete;
       if (
         reader.status === "error" ||
+        reader.status === "empty" ||
         (reader.status === "ready" && reader.selectedRef === targetRef)
       ) {
         renderStatus(targetRef);
@@ -106,40 +101,32 @@ export function startControlledReader(
     status.textContent = `Opening ${targetRef}.`;
     void synchronizeSelection(targetRef, generation);
   };
-  const onHistoryActivate = (event: Event): void => {
-    const label = (event as CustomEvent<{ readonly label?: string }>).detail
-      .label;
+  const onHistoryChange = (): void => {
+    selection += 1;
     queueMicrotask(() => {
       void reader.updateComplete.then(() => {
-        if (!disposed) {
-          status.textContent = `Showing ${label ?? reader.selectedRef ?? "Reader"}.`;
-        }
+        if (!disposed) renderStatus();
       });
     });
   };
   const onReaderError = (event: Event): void => {
-    const detail = (
-      event as CustomEvent<{ readonly error: unknown; readonly sref: string }>
-    ).detail;
-    readerFailure =
-      detail.error instanceof Error
-        ? detail.error.message
-        : "Reader loading failed.";
-    renderStatus(detail.sref);
+    renderStatus(
+      (event as CustomEvent<SefariaComponentErrorDetail>).detail.sref,
+    );
   };
   reader.addEventListener("sefaria-reader-source-select", onSourceSelect);
   reader.addEventListener(
     "sefaria-reader-connection-select",
     onConnectionSelect,
   );
-  reader.addEventListener("sefaria-reader-history-activate", onHistoryActivate);
+  reader.addEventListener("sefaria-reader-history-activate", onHistoryChange);
+  reader.addEventListener("sefaria-reader-back", onHistoryChange);
   reader.addEventListener("sefaria-reader-error", onReaderError);
 
   const navigate = async (targetRef: string): Promise<void> => {
     const normalized = targetRef.trim();
+    if (normalized.length === 0) return;
     const currentGeneration = ++generation;
-    readerFailure = undefined;
-    clearError();
     bookmarkAction.disabled = true;
     status.textContent = `Opening ${normalized}.`;
     reader.setAttribute(
@@ -155,7 +142,7 @@ export function startControlledReader(
     );
     if (currentGeneration !== generation) return;
     renderStatus(normalized);
-    if (generation === currentGeneration && reader.status === "ready") {
+    if (reader.status !== "error" && reader.currentEntryId !== undefined) {
       tref.value = normalized;
     }
   };
@@ -198,8 +185,9 @@ export function startControlledReader(
       );
       reader.removeEventListener(
         "sefaria-reader-history-activate",
-        onHistoryActivate,
+        onHistoryChange,
       );
+      reader.removeEventListener("sefaria-reader-back", onHistoryChange);
       reader.removeEventListener("sefaria-reader-error", onReaderError);
       workspace.replaceChildren();
     },
@@ -216,23 +204,15 @@ async function waitForReader(
     await reader.updateComplete;
     if (reader.status === "error") return;
     if (
-      reader.selectedRef !== undefined &&
+      reader.currentEntryId !== undefined &&
       reader.sref === requestedRoot &&
-      reader.status === "ready"
+      (reader.status === "ready" || reader.status === "empty")
     ) {
       return;
     }
 
     await new Promise((resolve) => setTimeout(resolve));
   }
-}
-
-function readerAlert(reader: SefariaReader): string | undefined {
-  return (
-    reader as SefariaReader & {
-      readonly readerError: string | undefined;
-    }
-  ).readerError;
 }
 
 function readVocalizationMode(

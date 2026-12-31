@@ -34,16 +34,15 @@ export function startBilingualSegmentLiveDemo(
   );
   const displayForm = requireElement<HTMLFormElement>(root, "#display-form");
   const requestState = requireElement<HTMLElement>(root, "#request-state");
-  const hostError = requireElement<HTMLElement>(root, "#host-error");
   const result = requireElement<SefariaBilingualSegment>(
     root,
     "#bilingual-result",
   );
   let activeLoad = 0;
-  let sourceError: unknown;
   result.addEventListener("sefaria-bilingual-segment-error", (event) => {
-    sourceError = (event as CustomEvent<{ readonly error: unknown }>).detail
-      .error;
+    console.error(
+      (event as CustomEvent<{ readonly error: unknown }>).detail.error,
+    );
   });
 
   const applyDisplaySettings = (): void => {
@@ -70,10 +69,7 @@ export function startBilingualSegmentLiveDemo(
 
     requestState.dataset.state = "loading";
     requestState.textContent = `Loading ${formatRequest(request)} from Sefaria.`;
-    hostError.hidden = true;
-    hostError.textContent = "";
     submitButton.disabled = true;
-    sourceError = undefined;
     result.source = source;
     if (result.sref === request.tref) {
       result.setAttribute("sref", "");
@@ -94,17 +90,12 @@ export function startBilingualSegmentLiveDemo(
     await waitForTerminalStatus(result, loadId, () => activeLoad);
     if (loadId !== activeLoad) return;
 
-    if (sourceError === undefined) {
+    if (result.status !== "error") {
       requestState.dataset.state = result.status;
       requestState.textContent = `${formatRequest(request)} produced ${result.status}.`;
-    } else if (sourceError !== undefined) {
+    } else {
       requestState.dataset.state = "error";
       requestState.textContent = `${formatRequest(request)} could not complete.`;
-      hostError.hidden = false;
-      hostError.textContent =
-        sourceError instanceof Error
-          ? sourceError.message
-          : String(sourceError);
     }
 
     submitButton.disabled = false;

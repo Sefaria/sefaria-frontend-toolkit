@@ -74,23 +74,38 @@ export function usesConnectionSelectionLabels(target: object): boolean {
   return connectionSelectionHosts.has(target);
 }
 
-class ConnectionSelectionLabelsDirective extends Directive {
-  render() {
-    return nothing;
-  }
+const readOnlyConnectionsHosts = new WeakSet<object>();
 
-  override update(part: Parameters<Directive["update"]>[0]) {
-    const element = (part as ElementPart).element as HTMLElement &
-      PreparedStateHost;
-    if (!connectionSelectionHosts.has(element)) {
-      connectionSelectionHosts.add(element);
-      element.requestUpdate();
-    }
-    return nothing;
-  }
+/** Reports whether a composing parent shows these connections without working controls. */
+export function usesReadOnlyConnections(target: object): boolean {
+  return readOnlyConnectionsHosts.has(target);
+}
+
+/** Creates a directive that adds one composed child to a package-private set. */
+function markingDirective(hosts: WeakSet<object>) {
+  return directive(
+    class extends Directive {
+      render() {
+        return nothing;
+      }
+
+      override update(part: Parameters<Directive["update"]>[0]) {
+        const element = (part as ElementPart).element as HTMLElement &
+          PreparedStateHost;
+        if (!hosts.has(element)) {
+          hosts.add(element);
+          element.requestUpdate();
+        }
+        return nothing;
+      }
+    },
+  );
 }
 
 /** Marks a composed child whose selection loads connections in its parent. */
-export const connectionSelectionLabels = directive(
-  ConnectionSelectionLabelsDirective,
+export const connectionSelectionLabels = markingDirective(
+  connectionSelectionHosts,
 );
+
+/** Keeps retained connections readable while their parent cannot act on them. */
+export const readOnlyConnections = markingDirective(readOnlyConnectionsHosts);

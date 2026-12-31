@@ -94,6 +94,36 @@ Detached elements start no source. Disconnection aborts or invalidates active wo
 
 Current validation, projection, source, network, and abort failures become accessible element state and documented component-specific error events. Original causes and structured validation paths remain available where the event contract provides them. Superseded work publishes neither success nor failure and produces no unhandled rejection.
 
+### Acquired-load errors
+
+#### Event
+
+Each current acquired-load failure fires the element's existing bubbling, composed error event once, including Reader text and connections failures. Its shared detail preserves `error` and the requested `sref`, plus the HTTP `status`, original JSON `body`, and `keyStatus` header value when available. Non-HTTP causes and response-contract failures retain their original error and structured issues. Custom loaders provide status and payload, not HTTP headers. Cancelled or superseded operations publish neither diagnostics nor content.
+
+#### Visitor message
+
+Validated text 404 responses and links HTTP 200 error bodies show Sefaria's message as text. A 403 shows site-setup guidance. A 400 or any other failure shows a general message with the status if known. Valid empty results are not errors.
+
+#### Retained content
+
+When a reload fails, show the alert and retain only content committed for the same requested reference. A failed change to declarative `sref` hides the previous reference's content. A connections failure does not hide the accompanying valid text and never shows connections for a different reference. Requesting previews again after that request failed starts a new request.
+
+#### Connections Panel local input
+
+A local Connections Panel page or category error does not discard an otherwise valid response or fire an acquired-load error. Correcting the local input reuses the captured response and reports an ignored key if needed. After a same-reference reload fails, the panel uses the current page and category to display retained connections.
+
+#### Ignored API key
+
+A successful load with `x-sefaria-key-status: not_accepted` warns once per page without an error event. A failed load reports the header in the event instead.
+
+### Reader loads
+
+A failed link click within Reader leaves the current passage and history intact and names the failed destination in the alert. When a failed change to `sref` hides the previous entry, `selectedRef` and `currentEntryId` are undefined, and `canGoBack` and `historyTruncated` are false. Connections kept after a failed reload stay readable, with their controls disabled.
+
+Whitespace around a Reader `sref` does not replace the entry or start a load. An empty starting response, or an empty passage opened from a connection, shows the Source Card's absence message without an error event or a connections request. The opened passage is a new history entry.
+
+Presentation changes do not clear a current load's progress or failure. Changing the category or page of captured connections does not interrupt a pending source load or prevent it from resuming after reconnect.
+
 ## Public and private API
 
 The root entry registers all five elements. The DOM-free `./data-source` entry exposes data-source configuration and types. Component subpaths expose component-specific raw request/selection types. `./reader` exposes shared raw source qualification, browser data-source construction, and resolved-source records. `./reader-session` remains a supported advanced DOM-free semantic/raw facade.

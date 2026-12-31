@@ -76,7 +76,7 @@ These events bubble and cross the component boundary. The `detail` of an interac
 | `sefaria-reader-source-select` | A reader selected a verse. Cancel it with `preventDefault()` to keep the Reader from selecting that verse. | `{ originEntryId, position, ref }` |
 | `sefaria-reader-connection-select` | A reader opened a connection. Cancel it with `preventDefault()` to keep the Reader from opening that text. | `{ originEntryId, id, targetRef }` |
 | `sefaria-reader-back` | A reader asked to go back to the previous entry. Cancel it with `preventDefault()` to stay on the current entry. | `{ originEntryId }` |
-| `sefaria-reader-error` | The reference you set could not be opened. Show a message or log it. | `{ error, sref }` only |
+| `sefaria-reader-error` | A source or connections load failed. | [Shared error detail](/help/troubleshoot-a-page.md#error-event-details) |
 
 For every Reader event, see [Reference › Components](/reference/components.md#sefaria-reader).
 
@@ -98,10 +98,11 @@ Read `status` from the element in JavaScript. It is `empty`, `loading`, `ready`,
 | --- | --- | --- | --- |
 | Loading, including a new location | A loading message. What's already open stays visible. | `loading` | No |
 | The reference you set can't be opened: Sefaria can't be reached, or it isn't a reference | An alert with the error message | `error` | `sefaria-reader-error` |
-| Opening a connection fails, or only the connections fail | An error message. The text stays. | `error` when opening a connection fails, `ready` when only connections fail | No |
+| Opening a connection fails, or only the connections fail | An alert. The current text stays. A failed link click names the destination in the alert. | `error` | `sefaria-reader-error` |
+| The passage has no text, whether you set it or a reader opened it from a connection | A message such as `No primary text is available.` | `empty` | No |
 | Nothing set yet: no `sref` | Nothing | `empty` | No |
 
-A failure in one pane leaves the other pane and any open entry showing. Once the Reader has shown content, removing `sref` doesn't clear it. To react to a failed load of the reference you set, listen for `sefaria-reader-error`. It bubbles and crosses the component boundary. Its `event.detail` holds `{ error, sref }`.
+If you set a different `sref` and its text fails to load, Reader hides the old text. A failed click inside Reader keeps the current passage and history. Listen for `sefaria-reader-error` to handle either failure or a connections failure. It bubbles and crosses the component boundary. Use its details for diagnostics and let Reader's alert explain the failure to visitors.
 
 <span class="learn-more__label">Learn more:</span> [Troubleshoot a page](/help/troubleshoot-a-page.md) · [Component events](/reference/components.md#events) · [Reader empty-state detail](/reference/components.md#sefaria-reader) {.learn-more}
 
