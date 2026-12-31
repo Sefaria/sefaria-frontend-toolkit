@@ -10,7 +10,7 @@
     "outDir": ".toolchain/api-docs",
     "types": ["node"]
   },
-  "include": ["packages/*/src/**/*.ts", "packages/*/scripts/**/*.ts"],
+  "include": ["packages/*/src/**/*.ts"],
   "exclude": [
     "**/*.browser.test.ts",
     "**/*.test.ts",

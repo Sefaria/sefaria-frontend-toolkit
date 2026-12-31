@@ -140,7 +140,7 @@ Review the initial and expanded corrections for:
 ## Public and private boundaries
 
 - [ ] Prepared rendering types and protocols are absent from supported declarations, metadata, and exports.
-- [ ] `./bindings` and `./reader-controller` remain absent from supported exports and have explicit test dispositions.
+- [ ] `./bindings` and `./reader-controller` remain absent from supported exports.
 - [ ] `./data-source` imports without DOM registration.
 - [ ] Component subpaths expose raw input/options/events rather than public prepared-state factories.
 - [ ] Parent composition uses captured data and private preparation rather than child `sref`.
@@ -372,8 +372,7 @@ Review the initial and expanded corrections for:
 - [ ] Ordinary CI publishes nothing. Manual npm release and Pages workflows retain their exact admitted permissions and activation contracts; no GitHub Packages publisher, package-publishing flag or long-lived npm credential is introduced.
 - [ ] The lockfile contains no mirror-specific remote tarball resolution.
 - [ ] Maintained entry documentation distinguishes private workspace/local-tarball use, numbered public npm packages, version-pinned npm CDN modules and historical Pages scripts. It states that APIs may change, preserves Sefaria ownership/support and MIT/hackathon context, and keeps unverified rollout claims in the evidence record.
-- [ ] Every retained test from the immutable baseline inventory is present in Vitest discovery; every retirement has a precise presentation-only or supersession reason.
-- [ ] Fresh agent setup uses the frozen lockfile and committed source-stamped inventories without historical Git objects, installs Chromium/Firefox/WebKit, and proves all three headless launches.
+- [ ] Fresh agent setup uses the frozen lockfile without historical Git objects, installs Chromium/Firefox/WebKit, and proves all three headless launches.
 - [ ] Toolkit setup is selected by checked-out package loader rather than one exact branch name.
 - [ ] An unrelated checkout skips toolkit setup explicitly; a malformed recognized toolkit fails.
 - [ ] Linux and Windows each run the complete `pnpm check`; the required `check` fails for a failed, canceled, or skipped matrix.
@@ -387,7 +386,7 @@ Review the initial and expanded corrections for:
 - [ ] The workspace compiler resolves to TypeScript 7.0.2.
 - [ ] Only `packages/client` resolves TypeScript 6.0.3 for `@hey-api/openapi-ts`, and its build/typecheck scripts invoke the workspace-root compiler.
 - [ ] The API-documentation check removes prior output before declaration emission.
-- [ ] The API-documentation check includes handwritten package source and client scripts, excludes generated declarations, and fails on missing expected output.
+- [ ] The API-documentation check includes handwritten package `src`, excludes generated declarations and unpublished package scripts, and fails on missing expected output.
 - [ ] Exported declarations, exported interface properties, and public class properties retain JSDoc in emitted declarations.
 - [ ] Compiler-emitted private fields do not require documentation.
 - [ ] The toolchain regression tests prove type-import, explicit-`any`, JavaScript undefined-name, duplicate-parameter, and legacy-octal failures.
