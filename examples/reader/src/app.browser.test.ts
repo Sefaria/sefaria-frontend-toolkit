@@ -542,6 +542,22 @@ test("clears full loading when an initial load is aborted and its replacement fa
   demo.dispose();
 });
 
+test("the controlled Reader ignores a blank reference", async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>();
+  const demo = startControlledReader(
+    document,
+    createSefariaClient({ cache: false, fetch }),
+  );
+  try {
+    const before = document.querySelector("#status")?.textContent;
+    await demo.navigate("   ");
+    expect(document.querySelector("#status")?.textContent).toBe(before);
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    demo.dispose();
+  }
+});
+
 test("the controlled Reader completes an empty passage without enabling bookmarking", async () => {
   const body = sourcePayload("Micah 6:8", "Micah 6:8");
   body.versions = [];

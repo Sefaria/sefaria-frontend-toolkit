@@ -448,27 +448,27 @@ async function waitForSource(
   source.addEventListener("sefaria-source-card-error", onError);
   signal.addEventListener("abort", onAbort, { once: true });
   try {
-    while (!signal.aborted) {
+    await source.updateComplete;
+    while (!signal.aborted && source.status === "loading") {
+      await new Promise((resolve) => setTimeout(resolve));
       await source.updateComplete;
-      if (source.status === "loading" || source.status === "empty") {
-        await new Promise((resolve) => setTimeout(resolve));
-        continue;
-      }
-      if (source.status === "error" && sourceError !== undefined) {
-        console.error(sourceError);
-        // This card is hidden, so the host repeats its visitor message.
-        const alert = source.shadowRoot?.querySelector('[role="alert"]');
-        throw new Error(
-          alert?.textContent?.trim() || `${expectedRef} couldn't be loaded.`,
-        );
-      }
-      return;
+    }
+    signal.throwIfAborted();
+    if (source.status === "empty") {
+      throw new Error(`No text to show for ${expectedRef}.`);
+    }
+    if (source.status === "error" && sourceError !== undefined) {
+      console.error(sourceError);
+      // This card is hidden, so the host repeats its visitor message.
+      const alert = source.shadowRoot?.querySelector('[role="alert"]');
+      throw new Error(
+        alert?.textContent?.trim() || `${expectedRef} couldn't be loaded.`,
+      );
     }
   } finally {
     source.removeEventListener("sefaria-source-card-error", onError);
     signal.removeEventListener("abort", onAbort);
   }
-  throw signal.reason;
 }
 
 /** Waits for the panel, which shows its own alert when loading fails. */

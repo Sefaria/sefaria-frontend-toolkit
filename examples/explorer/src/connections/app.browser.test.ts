@@ -207,6 +207,9 @@ test("a failed row links request never shows the previous row's connections", as
   expect(panel().status).toBe("error");
   expect(panel().sref).toBe("Genesis 1:1");
   expect(panel().shadowRoot!.querySelector("h2")).toBeNull();
+  expect(panel().shadowRoot!.querySelector('[role="alert"]')?.textContent).toBe(
+    "This content couldn't be loaded.",
+  );
   expect(document.body.innerText).not.toContain("links unavailable");
   demo.dispose();
 });
@@ -237,6 +240,9 @@ test("reloading the same row keeps its connections beside the alert when it fail
   await panel().updateComplete;
   expect(panel().shadowRoot!.querySelector("h2")?.textContent).toContain(
     "Genesis 1:2",
+  );
+  expect(panel().shadowRoot!.querySelector('[role="alert"]')?.textContent).toBe(
+    "This content couldn't be loaded (HTTP 400).",
   );
   expect(document.body.innerText).not.toContain("Private.");
   demo.dispose();
@@ -308,6 +314,25 @@ test("a navigation replaced by a missing passage never delivers its links", asyn
   expect(panel().status).toBe("empty");
   expect(document.querySelector("#status")!.textContent).toBe(
     "Genesis 99 could not be opened.",
+  );
+  demo.dispose();
+});
+
+test("a passage with no text ends the loading state", async () => {
+  const demo = startConnectionsDemo(
+    document,
+    createSefariaClient({
+      cache: false,
+      fetch: async () =>
+        Response.json({ ...target, versions: [], available_versions: [] }),
+    }),
+  );
+  await demo.navigate("Genesis 1:2");
+  expect(document.querySelector("#status")!.textContent).toBe(
+    "Genesis 1:2 could not be opened.",
+  );
+  expect(document.querySelector("#host-error")!.textContent).toBe(
+    "No text to show for Genesis 1:2.",
   );
   demo.dispose();
 });

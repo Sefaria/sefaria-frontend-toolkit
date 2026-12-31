@@ -202,6 +202,7 @@ test("keeps an API error's private text out of the page", async () => {
   const alert = resultElement().shadowRoot?.querySelector('[role="alert"]');
   expect(alert?.textContent).toContain("this site's setup (HTTP 403)");
   expect(alert?.checkVisibility()).toBe(true);
+  expect(alert?.textContent).not.toContain("Private key message.");
   expect(document.body.innerText).not.toContain("Private key message.");
   expect(requestState().dataset.state).toBe("error");
   expect(log).toHaveBeenCalledWith(

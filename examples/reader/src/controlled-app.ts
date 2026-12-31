@@ -125,6 +125,7 @@ export function startControlledReader(
 
   const navigate = async (targetRef: string): Promise<void> => {
     const normalized = targetRef.trim();
+    if (normalized.length === 0) return;
     const currentGeneration = ++generation;
     bookmarkAction.disabled = true;
     status.textContent = `Opening ${normalized}.`;

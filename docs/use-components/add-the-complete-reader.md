@@ -99,6 +99,7 @@ Read `status` from the element in JavaScript. It is `empty`, `loading`, `ready`,
 | Loading, including a new location | A loading message. What's already open stays visible. | `loading` | No |
 | The reference you set can't be opened: Sefaria can't be reached, or it isn't a reference | An alert with the error message | `error` | `sefaria-reader-error` |
 | Opening a connection fails, or only the connections fail | An alert. The current text stays. A failed link click names the destination in the alert. | `error` | `sefaria-reader-error` |
+| The passage has no text, whether you set it or a reader opened it from a connection | A message such as `No primary text is available.` | `empty` | No |
 | Nothing set yet: no `sref` | Nothing | `empty` | No |
 
 If you set a different `sref` and its text fails to load, Reader hides the old text. A failed click inside Reader keeps the current passage and history. Listen for `sefaria-reader-error` to handle either failure or a connections failure. It bubbles and crosses the component boundary. Use its details for diagnostics and let Reader's alert explain the failure to visitors.
