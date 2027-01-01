@@ -103,6 +103,12 @@ export async function testScriptSource(directory) {
           entries,
           fixture,
         });
+        await testElementClients(browser, {
+          assetOrigin,
+          hostOrigin,
+          manifest,
+          fixture,
+        });
         for (const base of ["", "/sefaria-frontend-toolkit"]) {
           let liveText;
           for (const scenario of [
@@ -421,6 +427,98 @@ async function testDataModules(
     assert.deepEqual(errors, []);
   } catch (error) {
     throw new Error(`${browser.browserType().name()} data modules failed.`, {
+      cause: error,
+    });
+  } finally {
+    await context.close();
+  }
+}
+
+async function testElementClients(
+  browser,
+  { assetOrigin, hostOrigin, manifest, fixture },
+) {
+  const base = `${assetOrigin}/cdn/${manifest.version}`;
+  const apiKey = "fake-key-for-test";
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    const errors = [];
+    const requests = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await context.route("**/*", async (route) => {
+      const request = route.request();
+      const requested = new URL(request.url());
+      if ([assetOrigin, hostOrigin].includes(requested.origin)) {
+        await route.continue();
+        return;
+      }
+      if (
+        requested.origin !== "https://www.sefaria.org" ||
+        !requested.pathname.startsWith("/api/v3/texts/")
+      ) {
+        errors.push(`Unexpected request: ${requested.href}`);
+        await route.abort();
+        return;
+      }
+      const headers = {
+        "access-control-allow-origin": "*",
+        "access-control-allow-headers": "x-api-key",
+      };
+      if (request.method() === "OPTIONS") {
+        await route.fulfill({ status: 204, headers });
+        return;
+      }
+      requests.push({
+        pathname: decodeURIComponent(requested.pathname),
+        key: await request.headerValue("x-api-key"),
+      });
+      await route.fulfill({ json: fixture, headers });
+    });
+    await page.goto(`${hostOrigin}/?scenario=modules`);
+    const renderWithClientFrom = async (clientFile) => {
+      await page.evaluate(
+        async ({ elementsUrl, clientUrl, apiKey }) => {
+          await import(elementsUrl);
+          const { createSefariaClient } = await import(clientUrl);
+          const card = globalThis.document.createElement("sefaria-source-card");
+          globalThis.document.body.replaceChildren(card);
+          card.source = {
+            kind: "client",
+            client: createSefariaClient({ apiKey }),
+          };
+          card.sref = "Micah 6:8";
+        },
+        {
+          elementsUrl: `${base}/${manifest.entry}`,
+          clientUrl: `${base}/${clientFile}`,
+          apiKey,
+        },
+      );
+      await page.waitForFunction(() =>
+        ["ready", "error"].includes(
+          globalThis.document.querySelector("sefaria-source-card").status,
+        ),
+      );
+      return page.locator("sefaria-source-card");
+    };
+
+    const rejected = await renderWithClientFrom("sefaria-api-client.js");
+    assert.match(
+      await rejected.getByRole("alert").textContent(),
+      /require createSefariaClient/u,
+    );
+    assert.deepEqual(requests, []);
+
+    const accepted = await renderWithClientFrom(manifest.entry);
+    await accepted.locator(".body-part").first().waitFor();
+    assert.equal(await accepted.evaluate((card) => card.status), "ready");
+    assert.deepEqual(requests, [
+      { pathname: "/api/v3/texts/Micah 6:8", key: apiKey },
+    ]);
+    assert.deepEqual(errors, []);
+  } catch (error) {
+    throw new Error(`${browser.browserType().name()} element clients failed.`, {
       cause: error,
     });
   } finally {

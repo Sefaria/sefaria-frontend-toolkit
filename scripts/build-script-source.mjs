@@ -25,7 +25,7 @@ import { isPathWithin } from "./tarball-consumer-validation.mjs";
 const root = path.resolve(import.meta.dirname, "..");
 export const SCRIPT_ENTRY = "sefaria-elements.js";
 export const SCRIPT_ENTRIES = {
-  [SCRIPT_ENTRY]: path.join("web-components", "dist", "index.js"),
+  [SCRIPT_ENTRY]: path.join("web-components", "dist", "browser-entry.js"),
   "sefaria-api-client.js": path.join("client", "dist", "index.js"),
   "sefaria-text-transform.js": path.join("text-transform", "dist", "index.js"),
 };

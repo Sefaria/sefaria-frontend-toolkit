@@ -23,7 +23,7 @@ Each npm package contains one self-contained browser ES module. jsDelivr is the 
 
 | File | How to load it | What you get |
 | --- | --- | --- |
-| `sefaria-elements.js` | `<script type="module" src="…">` | Loading it registers all five tags. It also exports the element classes and `configureSefariaDataSource`. |
+| `sefaria-elements.js` | `<script type="module" src="…">` | Loading it registers all five tags. It also exports the element classes, `configureSefariaDataSource`, and `createSefariaClient` for [giving the components an API key](#use-an-api-key-with-the-components). |
 | `sefaria-api-client.js` | `import { createSefariaClient, text, validateExternalResponse } from "…"` | Named client functions. It registers nothing. |
 | `sefaria-text-transform.js` | `import { normalizeText, applyVocalization, applyVocalizationToHtml, createTextPreview } from "…"` | Named text functions. It registers nothing. |
 
@@ -54,6 +54,35 @@ To take everything from one file, use `import * as client from "https://cdn.jsde
 Components need only `sefaria-elements.js`. It bundles its own copy of the client and text code. If your page also imports the client or text files directly, that shared code downloads twice.
 
 To use the client and text files, see [Data and text tools: start here](/data-and-text-tools/start-here.md).
+
+### Use an API key with the components
+
+The components work without a key. To send one, create a client with the key and give it to the component. Import `createSefariaClient` from `sefaria-elements.js`, the same file as the components:
+
+```html
+<sefaria-source-card></sefaria-source-card>
+
+<script type="module">
+  import { createSefariaClient } from "https://cdn.jsdelivr.net/npm/@sefaria/web-components@0.1.0-alpha.0/dist/browser/sefaria-elements.js";
+
+  const card = document.querySelector("sefaria-source-card");
+  card.source = {
+    kind: "client",
+    client: createSefariaClient({ apiKey: "YOUR_API_KEY" }),
+  };
+  card.sref = "Micah 6:8";
+</script>
+```
+
+This export and the `apiKey` option are not yet in the numbered npm release that the example pins.
+
+**Anyone who opens the page can see the key.** It's in the page's code and in the requests the page sends. Don't put a key in a web page if it has to stay secret.
+
+- Set `source` before `sref`, as above. If the HTML tag already has an `sref`, the component can start loading without the key.
+- To share one client between several components, set the same `source` on each.
+- Don't use `createSefariaClient` from `sefaria-api-client.js` here. Components reject a client made by a different file.
+
+[API keys](/concepts/the-client-and-sefarias-api.md#api-keys) explains how the client sends a key and how Sefaria reports a problem with one.
 
 ### Exact-version CDN addresses
 
