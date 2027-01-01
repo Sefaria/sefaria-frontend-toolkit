@@ -8,6 +8,7 @@ export {
   SefariaContractError,
   type ContractIssue,
   type SefariaContractErrorOptions,
+  type UnionBranch,
 } from "./contract-error.js";
 export type { Options } from "./generated/sdk.gen.js";
 export {

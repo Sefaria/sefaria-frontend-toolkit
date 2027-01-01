@@ -187,6 +187,8 @@ The generation step uses a deterministic Zod object resolver for every retained 
 
 A validation failure reports one or more structured paths. Each entry identifies the failing JSON path, expected contract, and actual value category.
 
+When no alternative of a union matches, the report keeps Zod's `invalid_union` issue at the union's own path and then expands each relevant attempt in schema order. An attempt is relevant when it reports at least one issue below the union's own path; an attempt rejected only because the value at the union is the wrong JSON type is omitted. Each expanded issue's path joins the union's path with the attempt's relative path, and its `unionBranches` lists the attempts it came from, outermost first, as the union's JSON Pointer, the zero-based attempt index, and the attempt count. Nested unions expand recursively. The projection never chooses one attempt over another. When no attempt is relevant, or Zod reports no attempts (for example an unmatched discriminator), the `invalid_union` issue stands alone. Issues outside any expanded attempt have no `unionBranches` field, and issues identical in every field are reported once.
+
 The public client validates every JSON response against the schema for its operation and status. This validation applies to documented success and error responses. A declared `image/png` response is checked against its documented media type and returned as a `Blob` without JSON parsing.
 
 A response mismatch rejects the client operation. The error includes the operation identifier, response status, structured JSON paths, and original `Response` metadata.

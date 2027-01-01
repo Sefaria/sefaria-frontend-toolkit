@@ -74,9 +74,48 @@ Each entry in `issues` has an `instancePath`, a `schemaPath` (a location in the 
 
 `keyword` is Zod's issue code for a schema failure. Other checks use categories such as `invalid-json` and `content-type`.
 
+Some responses can take more than one shape. Zod calls this a union. For example, each `/api/links` item is either a text link or a sheet link. When a value matches none of the shapes, the `invalid_union` issue is followed by the issues of each shape that was tried. Each of those carries `unionBranches`, which tells you which attempt it came from. In the example below, item 1 has a number where a string belongs. The first issue is from the text-link attempt (index 0) and the second is from the sheet-link attempt (index 1). The sheet-link attempt also reports fields that a text link never has, such as `isSheet`. Those only matter if the item was meant to be a sheet link.
+
+```json
+[
+  { "instancePath": "", "keyword": "invalid_union" },
+  {
+    "instancePath": "/1",
+    "keyword": "invalid_union",
+    "unionBranches": [{ "instancePath": "", "index": 0, "count": 2 }]
+  },
+  {
+    "instancePath": "/1/collectiveTitle/en",
+    "keyword": "invalid_type",
+    "unionBranches": [
+      { "instancePath": "", "index": 0, "count": 2 },
+      { "instancePath": "/1", "index": 0, "count": 2 }
+    ]
+  },
+  {
+    "instancePath": "/1/collectiveTitle/en",
+    "keyword": "invalid_type",
+    "unionBranches": [
+      { "instancePath": "", "index": 0, "count": 2 },
+      { "instancePath": "/1", "index": 1, "count": 2 }
+    ]
+  },
+  {
+    "instancePath": "/1/isSheet",
+    "keyword": "invalid_value",
+    "unionBranches": [
+      { "instancePath": "", "index": 0, "count": 2 },
+      { "instancePath": "/1", "index": 1, "count": 2 }
+    ]
+  }
+]
+```
+
+The example leaves out `schemaPath`, `message`, and the other sheet-link issues. A shape rejected only because the value is the wrong JSON type, such as an error object where an array arrived, isn't expanded.
+
 Read it as where in the response the check failed. It isn't always the exact field at fault. It also doesn't tell you what correction the description needs. Something else may be wrong, such as the response itself or a fake `fetch` you supplied in a test.
 
-If you report a validation error, include the `operationId`, the `status`, and each issue's `instancePath` and `keyword`. [Handle errors in your code](/data-and-text-tools/handle-errors-in-your-code.md) shows how to read these fields.
+If you report a validation error, include the `operationId`, the `status`, and each issue's `instancePath`, `keyword`, and `unionBranches` when present. [Handle errors in your code](/data-and-text-tools/handle-errors-in-your-code.md) shows how to read these fields.
 
 ### HTTP errors and network failures
 

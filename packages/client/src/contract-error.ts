@@ -1,3 +1,13 @@
+/** One union attempt that produced a nested {@link ContractIssue}. */
+export interface UnionBranch {
+  /** JSON Pointer of the union value that was tried. */
+  readonly instancePath: string;
+  /** Zero-based attempt index, in schema order. */
+  readonly index: number;
+  /** Number of attempts the union has. */
+  readonly count: number;
+}
+
 /** One structured response-contract mismatch. */
 export interface ContractIssue {
   /** JSON Pointer into the received response value. */
@@ -8,6 +18,13 @@ export interface ContractIssue {
   readonly keyword: string;
   /** Human-readable diagnostic supplied by the validator. */
   readonly message?: string;
+  /**
+   * Union attempts this issue came from, outermost first; absent outside a
+   * union attempt. When no union alternative matches, the `invalid_union`
+   * issue is followed by the issues of each attempt that failed below the
+   * union's own path.
+   */
+  readonly unionBranches?: readonly UnionBranch[];
 }
 
 /** Complete context retained by {@link SefariaContractError}. */

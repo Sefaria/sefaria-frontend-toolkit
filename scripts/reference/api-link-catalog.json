@@ -924,6 +924,13 @@
     "anchor": "topic"
   },
   {
+    "name": "UnionBranch",
+    "href": "/reference/client.md#unionbranch",
+    "source": "client",
+    "page": "/reference/client.md",
+    "anchor": "unionbranch"
+  },
+  {
     "name": "validateExternalResponse",
     "href": "/reference/client.md#validateexternalresponse",
     "source": "client",

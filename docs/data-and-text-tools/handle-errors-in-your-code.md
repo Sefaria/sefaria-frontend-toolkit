@@ -56,6 +56,7 @@ Each entry in `issues` has these fields:
 - `schemaPath`: which response schema in the API description was used. It isn't the exact rule that failed.
 - `keyword`: the kind of mismatch, such as `invalid_type`, `content-type`, or `undocumented-status`.
 - `message`: a readable explanation. It is optional in the type, but the client fills it in.
+- `unionBranches`: present only on issues found while trying one shape of a union. It lists the attempts, outermost first, as the union's `instancePath`, the zero-based `index` of the shape tried, and the `count` of shapes. Issues with different attempts belong to different guesses about what the value was meant to be. See [What validation catches](/concepts/the-client-and-sefarias-api.md#what-validation-catches) for an example.
 
 The path shows where the mismatch is. It doesn't say how the description should change.
 

@@ -56,6 +56,7 @@ const CLIENT_REFERENCE_NAMES = new Set([
   "term",
   "text",
   "topic",
+  "UnionBranch",
   "validateExternalResponse",
   "ValidationResult",
 ]);
