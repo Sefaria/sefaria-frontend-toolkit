@@ -543,10 +543,43 @@
   background: var(--vp-c-bg);
 }
 
-.hero-example__fallback {
-  margin-bottom: 0;
+.hero-example__heading a {
+  color: var(--vp-c-brand-1);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.hero-example__source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.hero-example__source button {
+  border: 1px solid var(--vp-c-brand-1);
+  border-radius: 6px;
+  padding: 0.45rem 0.75rem;
+  color: var(--vp-c-brand-1);
+  background: var(--vp-c-bg);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hero-example__source button[aria-disabled="true"] {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.hero-example__source p,
+.hero-example__error {
+  margin: 0;
   color: var(--vp-c-text-2);
   font-size: 0.9rem;
+}
+
+.hero-example__error {
+  color: var(--vp-c-danger-1);
 }
 
 .snippet-demo__frame {

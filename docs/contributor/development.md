@@ -443,7 +443,7 @@ Do not edit generated declarations by hand.
 pnpm dev
 ```
 
-The landing page links to authored states and click-to-start live diagnostics. Authored states exercise production elements without requests; live pages use ordinary HTML controls, the production client, tagged source, and declarative elements. Opening the landing page or any live route does not contact Sefaria before **Start live demo**, an example preset, or an authored citation is activated.
+The landing page shows one saved, validated `Micah 6:8` response in all three example tabs. **Load live from Sefaria** makes one client request and gives the checked result to all three. The landing page also links to authored states and click-to-start live diagnostics. Authored states exercise production elements without requests; live pages use ordinary HTML controls, the production client, tagged source, and declarative elements. Opening the landing page or any live route does not contact Sefaria before **Load live from Sefaria**, **Start live demo**, an example preset, or an authored citation is activated.
 
 ## Run the interactive text-segment page
 

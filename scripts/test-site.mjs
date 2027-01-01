@@ -17,6 +17,7 @@ import {
   findPromotionRoutes,
   waitForPromotionRuntime,
 } from "./test-pages-promotion.mjs";
+import { assertHomeExampleRequests } from "./test-site-home.mjs";
 
 const releaseVersion = process.env.SITE_RELEASE_VERSION;
 
@@ -126,7 +127,7 @@ try {
     );
     await assertEqual(
       (await page.locator("#hero-example-title").textContent())?.trim(),
-      "Micah 6:8, loaded live from Sefaria",
+      "Micah 6:8 from Sefaria",
       "hero example heading",
     );
     const primary = page.getByRole("link", {
@@ -161,7 +162,7 @@ try {
       .locator(".VPHomeFeatures")
       .evaluate((element) => element.getBoundingClientRect().top);
     if (!(proofTop >= heroBottom && proofTop < featuresTop)) {
-      throw new Error("The live proof must sit directly under the hero.");
+      throw new Error("The example must sit directly under the hero.");
     }
     for (const colorScheme of ["light", "dark"]) {
       await page.emulateMedia({ colorScheme });
@@ -347,12 +348,8 @@ try {
         throw new Error(`Expected a "${name}" link to ${href}: ${hrefs}.`);
       }
     }
-    for (const name of [
-      "Live Source Card",
-      "Checked client data",
-      "Cleaned text",
-    ]) {
-      await page.getByRole("tab", { name }).waitFor();
+    for (const name of ["Source Card", "Checked client data", "Cleaned text"]) {
+      await page.getByRole("tab", { name, exact: true }).waitFor();
     }
     await assertEqual(
       await page.locator("#hero-panel-card sefaria-source-card").count(),
@@ -373,7 +370,7 @@ try {
         .locator("#hero-panel-card sefaria-source-card")
         .evaluate((element) => element.status),
       "ready",
-      "hero Source Card status with a reachable Sefaria",
+      "hero Source Card status",
     );
     await page
       .locator("#hero-panel-card sefaria-source-card")
@@ -385,6 +382,10 @@ try {
         `Home page failures: ${[...failedSiteRequests, ...pageErrors].join("; ")}`,
       );
     }
+    await assertText(
+      page.locator(".hero-example__heading"),
+      '<sefaria-source-card sref="Micah 6:8">',
+    );
     await page.getByRole("tab", { name: "Checked client data" }).click();
     await assertText(page.locator("#hero-panel-data"), '"ref": "Micah 6:8"');
     await page.getByRole("tab", { name: "Cleaned text" }).click();
@@ -638,20 +639,7 @@ try {
     );
     await pastePage.close();
 
-    const failurePage = await browser.newPage();
-    await routeToolkitRequests(failurePage, {
-      fixture,
-      localScript,
-      failSefaria: true,
-    });
-    await failurePage.goto(siteUrl, { waitUntil: "domcontentloaded" });
-    await failurePage.waitForFunction(
-      () =>
-        globalThis.document.querySelector("sefaria-source-card")?.status ===
-        "error",
-    );
-    await failurePage.locator("sefaria-source-card [role=alert]").waitFor();
-    await failurePage.close();
+    await assertHomeExampleRequests({ browser, siteUrl, fixture });
 
     // --- data and text tools ---
     const dataToolsPage = await browser.newPage();
@@ -737,7 +725,7 @@ async function assertExampleCardHeadings(browser, engineName) {
   try {
     const page = await context.newPage();
     for (const [route, selector, titles] of [
-      ["/", ".hero-example h2", ["Micah 6:8, loaded live from Sefaria"]],
+      ["/", ".hero-example h2", ["Micah 6:8 from Sefaria"]],
       [
         "/use-components/start-here.html",
         ".snippet-demo h2",
@@ -1420,10 +1408,7 @@ async function assertDocumentationNotice(engine) {
   }
 }
 
-async function routeToolkitRequests(
-  page,
-  { fixture, localScript, failSefaria = false },
-) {
+async function routeToolkitRequests(page, { fixture, localScript }) {
   await page.route("**/*", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -1462,10 +1447,6 @@ async function routeToolkitRequests(
       url.origin === "https://www.sefaria.org" &&
       url.pathname.startsWith("/api/v3/texts/")
     ) {
-      if (failSefaria) {
-        await route.abort("failed");
-        return;
-      }
       await route.fulfill({
         json: createFixtureResponse(request.url(), "text-fixture", fixture, []),
       });
