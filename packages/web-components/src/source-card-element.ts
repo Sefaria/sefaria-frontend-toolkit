@@ -26,6 +26,7 @@ import {
   captureLoadInputs,
   componentLoadErrorDetail,
   componentLoadMessage,
+  suppliedDataFailure,
   warnIgnoredKey,
   type ComponentLoadResponse,
 } from "./load-errors.js";
@@ -529,16 +530,11 @@ export class SefariaSourceCard extends SefariaElement {
       this.#declarativeActive = true;
       this.#cancelActive("Superseded by supplied source-card data.");
       try {
-        this.#commit(this.#project(this.data));
+        const viewModel = this.#project(this.data);
+        if (viewModel.state === "error") throw new Error(viewModel.message);
+        this.#commit(viewModel);
       } catch (error) {
-        this.#commit({
-          state: "error",
-          errorKind: "validation",
-          message:
-            error instanceof Error
-              ? error.message
-              : "Supplied source-card data is invalid.",
-        });
+        this.#commit(suppliedDataFailure(this, this.#viewModel, error));
       }
       return;
     }

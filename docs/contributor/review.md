@@ -111,7 +111,7 @@ Review the initial and expanded corrections for:
 - [ ] All six public elements accept `sref` and support standalone loading.
 - [ ] The five non-Reader elements accept component-specific raw `data`.
 - [ ] Defined supplied data makes zero requests, including valid empty data.
-- [ ] Invalid supplied data supersedes pending source, replaces prior content with its validation error, and never falls through to `sref`.
+- [ ] Invalid supplied data supersedes pending source, replaces prior content with the general message, reports the failed fields only in the console, and never falls through to `sref`.
 - [ ] Clearing `data` resumes retained eligible `sref`; clearing both inputs in one synchronous update yields empty state.
 - [ ] Complete endpoint payloads use generated operation/status validation.
 - [ ] Narrow selected fragments and response-shaped slices validate only their declared consumed fields.

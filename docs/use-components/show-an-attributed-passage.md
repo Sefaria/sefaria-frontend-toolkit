@@ -80,7 +80,7 @@ Read `status` from the element in JavaScript.
 
 To react to a failed load, listen for `sefaria-source-card-error`. [Error event details](/help/troubleshoot-a-page.md#error-event-details) lists what `event.detail` holds. If the same reference fails to reload, the text already showing stays beside the alert. If `sref` changed, the old text goes away.
 
-Invalid supplied `data` shows an error without falling back to `sref`. It doesn't send the event.
+Invalid supplied `data` shows a general error message without falling back to `sref`. It doesn't send the event. The details are in the browser console.
 
 For every situation and event, see [Reference › Components](/reference/components.md#sefaria-source-card).
 

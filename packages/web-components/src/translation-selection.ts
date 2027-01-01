@@ -7,6 +7,7 @@ import type { SefariaDataSource } from "./data-source.js";
 import { validateSuppliedComponentData } from "./component-controller.js";
 import {
   ComponentResponseError,
+  ComponentSettingError,
   responseKeyStatus,
   type ComponentLoadResponse,
 } from "./load-errors.js";
@@ -19,7 +20,7 @@ export function normalizeTranslationLanguage(value: string): string {
     /[|,]/u.test(language) ||
     ["all", "primary", "source", "translation"].includes(language)
   ) {
-    throw new TypeError(
+    throw new ComponentSettingError(
       "Translation language must be one full language-family name.",
     );
   }
@@ -35,7 +36,9 @@ export function normalizeTranslationFallback(
 ): TranslationFallback {
   const fallback = value.trim().toLowerCase();
   if (fallback !== "default" && fallback !== "none") {
-    throw new TypeError('Translation fallback must be "default" or "none".');
+    throw new ComponentSettingError(
+      'Translation fallback must be "default" or "none".',
+    );
   }
   return fallback;
 }

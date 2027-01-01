@@ -33,7 +33,7 @@ Every failed load fires `sefaria-<component>-error`, for example `sefaria-source
 | `body` | The original JSON body when available, including Sefaria's `error`, `code`, `help`, or `ref` if sent. Do not show this raw data to visitors. |
 | `keyStatus` | The `x-sefaria-key-status` header when the browser exposes it. Custom loaders do not provide HTTP headers. |
 
-Invalid supplied `data` still shows a validation error without firing an acquired-load event. Superseded or cancelled loads do not fire one.
+Invalid supplied `data` doesn't fire an error event, because nothing was loaded. [The browser console says what is wrong](#your-supplied-data-is-invalid). Superseded or cancelled loads do not fire one.
 
 ```html
 <sefaria-source-card sref="Micah 6:8"></sefaria-source-card>
@@ -80,11 +80,17 @@ Invalid supplied `data` still shows a validation error without firing an acquire
 
 ### Your supplied data is invalid
 
-**What you see:** an error message, even though `sref` is set. This applies to Text Segment, Bilingual Segment and Source Card.
+**What you see:** "This content couldn't be loaded.", even though `sref` is set, and `status` is `error`. This applies to Text Segment, Bilingual Segment and Source Card.
 
-**Why:** when you set `data`, the element uses it and does not load by `sref`. If the data is invalid, the element shows an error and does not fall back to `sref`.
+**Why:** when you set `data`, the element uses it and does not load by `sref`. If the data is invalid or can't be displayed, the element shows that general message and does not fall back to `sref`. The details go to the browser console, not to visitors.
 
-**Fix:** make the data match the shape the component expects, or remove `data` to load by `sref`. See [Give components your own data](/data-and-text-tools/give-components-your-own-data.md).
+**Fix:** open the browser console and look for a message like this one, which names what failed:
+
+```text
+<sefaria-text-segment> can't show its supplied data. /versions invalid_type: Invalid input: expected array, received string
+```
+
+Then make the data match the shape the component expects, or remove `data` to load by `sref`. See [Give components your own data](/data-and-text-tools/give-components-your-own-data.md).
 
 ### Nothing is shown
 
