@@ -26,7 +26,7 @@ Install an exact npm version or use a version-pinned npm CDN module. The npm `al
 These names are written by hand. Import them from the package root. You can also import some from subpaths:
 
 - `SefariaCacheOptions`, `SefariaClient`, `SefariaClientOptions`, `createSefariaClient`, `requireSefariaClient` from `@sefaria/api-client/client`.
-- `ContractIssue`, `SefariaContractError`, `SefariaContractErrorOptions` from `@sefaria/api-client/errors`.
+- `ContractIssue`, `SefariaContractError`, `SefariaContractErrorOptions`, `UnionBranch` from `@sefaria/api-client/errors`.
 - `GeneratedResponseContract`, `ResponseSelector`, `ResponseValidationContext`, `ResponseValidatorLookup`, `ValidationResult`, `getResponseContract`, `getResponseValidator`, `validateExternalResponse`, `validateResponse` from `@sefaria/api-client/validation`.
 
 ### Functions
@@ -218,6 +218,7 @@ One structured response-contract mismatch.
 | <a id="property-keyword"></a> `keyword` | `readonly` | `string` | Validator keyword or synthetic contract failure category. |
 | <a id="property-message-1"></a> `message?` | `readonly` | `string` | Human-readable diagnostic supplied by the validator. |
 | <a id="property-schemapath"></a> `schemaPath` | `readonly` | `string` | JSON Pointer identifying the generated schema location. |
+| <a id="property-unionbranches"></a> `unionBranches?` | `readonly` | readonly [`UnionBranch`](#unionbranch)[] | Union attempts this issue came from, outermost first; absent outside a union attempt. When no union alternative matches, the `invalid_union` issue is followed by the issues of each attempt that failed below the union's own path. |
 
 ---
 
@@ -268,6 +269,20 @@ Complete context retained by [SefariaContractError](#sefariacontracterror).
 | <a id="property-path-3"></a> `path` | `readonly` | `string` | Generated operation path template. |
 | <a id="property-response-1"></a> `response` | `readonly` | `Response` | Original response, preserved for headers and transport metadata. |
 | <a id="property-status-3"></a> `status` | `readonly` | `number` | Received HTTP status code. |
+
+---
+
+#### UnionBranch
+
+One union attempt that produced a nested [ContractIssue](#contractissue).
+
+##### Properties
+
+| Property | Modifier | Type | Description |
+| --- | --- | --- | --- |
+| <a id="property-count"></a> `count` | `readonly` | `number` | Number of attempts the union has. |
+| <a id="property-index"></a> `index` | `readonly` | `number` | Zero-based attempt index, in schema order. |
+| <a id="property-instancepath-1"></a> `instancePath` | `readonly` | `string` | JSON Pointer of the union value that was tried. |
 
 ### Type Aliases
 

@@ -459,6 +459,7 @@
             "TopicJson",
             "TopicPropertyJson",
             "TrendingSheetTagJson",
+            "UnionBranch",
             "UserSheetTagJson",
             "UserSheetsJson",
             "V3AvailableVersionsTextJson",
@@ -1295,7 +1296,8 @@
           "declarations": [
             "ContractIssue",
             "SefariaContractError",
-            "SefariaContractErrorOptions"
+            "SefariaContractErrorOptions",
+            "UnionBranch"
           ]
         },
         {

@@ -4,7 +4,11 @@ import {
   responseContracts,
   type GeneratedResponseContract,
 } from "./generated/response-contracts.gen.js";
-import { SefariaContractError, type ContractIssue } from "./contract-error.js";
+import {
+  SefariaContractError,
+  type ContractIssue,
+  type UnionBranch,
+} from "./contract-error.js";
 
 export type { GeneratedResponseContract } from "./generated/response-contracts.gen.js";
 
@@ -81,19 +85,98 @@ function encodePointerSegment(segment: PropertyKey): string {
   return String(segment).replaceAll("~", "~0").replaceAll("/", "~1");
 }
 
+function pointer(path: readonly PropertyKey[]): string {
+  return path.length === 0
+    ? ""
+    : `/${path.map(encodePointerSegment).join("/")}`;
+}
+
+/**
+ * An attempt is relevant when it fails somewhere below the union's own value,
+ * including through a nested union at the same value.
+ */
+function isRelevantBranch(issues: readonly ZodIssue[]): boolean {
+  return issues.some(
+    (issue) =>
+      issue.path.length > 0 ||
+      (issue.code === "invalid_union" && issue.errors.some(isRelevantBranch)),
+  );
+}
+
+interface BranchContext {
+  readonly id: number;
+  readonly branches: readonly UnionBranch[];
+}
+
 function issuesFromZod(
   errors: readonly ZodIssue[],
   schemaPath: string,
 ): ContractIssue[] {
-  return errors.map((error) => ({
-    instancePath:
-      error.path.length === 0
-        ? ""
-        : `/${error.path.map(encodePointerSegment).join("/")}`,
-    schemaPath,
-    keyword: error.code,
-    message: error.message,
-  }));
+  const projected: ContractIssue[] = [];
+  const seen = new Set<string>();
+  // Interning keeps duplicate keys short and gives equal attempt histories one context.
+  const contexts = new Map<string, BranchContext>();
+  const childContext = (
+    parent: BranchContext,
+    branch: UnionBranch,
+  ): BranchContext => {
+    const key = `${parent.id}\0${branch.instancePath}\0${branch.index}\0${branch.count}`;
+    let context = contexts.get(key);
+    if (context === undefined) {
+      context = {
+        id: contexts.size + 1,
+        branches: [...parent.branches, branch],
+      };
+      contexts.set(key, context);
+    }
+    return context;
+  };
+  const visit = (
+    issues: readonly ZodIssue[],
+    basePath: readonly PropertyKey[],
+    context: BranchContext,
+  ): void => {
+    for (const issue of issues) {
+      const path = [...basePath, ...issue.path];
+      const instancePath = pointer(path);
+      const key = JSON.stringify([
+        context.id,
+        instancePath,
+        issue.code,
+        issue.message,
+      ]);
+      if (!seen.has(key)) {
+        seen.add(key);
+        projected.push({
+          instancePath,
+          schemaPath,
+          keyword: issue.code,
+          message: issue.message,
+          ...(context.branches.length === 0
+            ? {}
+            : { unionBranches: context.branches }),
+        });
+      }
+      if (issue.code !== "invalid_union") {
+        continue;
+      }
+      issue.errors.forEach((branchIssues, index) => {
+        if (isRelevantBranch(branchIssues)) {
+          visit(
+            branchIssues,
+            path,
+            childContext(context, {
+              instancePath,
+              index,
+              count: issue.errors.length,
+            }),
+          );
+        }
+      });
+    }
+  };
+  visit(errors, [], { id: 0, branches: [] });
+  return projected;
 }
 
 function syntheticIssue(

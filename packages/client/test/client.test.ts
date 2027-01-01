@@ -28,6 +28,7 @@ import knnLinkedFixture from "./fixtures/knn-search-linked-2026-12-20.json" with
 import knnLinkedNoTextFixture from "./fixtures/knn-search-linked-no-text-2026-12-20.json" with { type: "json" };
 import knnMissingQueryFixture from "./fixtures/knn-search-missing-query-2026-12-20.json" with { type: "json" };
 import lexiconEntryFixture from "./fixtures/lexicon-entry-bdb-2026-11-12.json" with { type: "json" };
+import linksPreviewFixture from "./fixtures/links-connections-preview-2026-09-06.json" with { type: "json" };
 import relatedErrorFixture from "./fixtures/related-error-2026-12-20.json" with { type: "json" };
 import relatedSheetLinksFixture from "./fixtures/related-sheet-links-2026-12-20.json" with { type: "json" };
 import relatedSheetViaFixture from "./fixtures/related-sheet-via-2026-12-20.json" with { type: "json" };
@@ -1000,6 +1001,38 @@ describe("generated Sefaria SDK", () => {
       operationId: "get-links",
       status: 400,
       response,
+    });
+  });
+
+  it("rejects a malformed union link item with its nested path", async () => {
+    const body = structuredClone(linksPreviewFixture);
+    const [, item] = body;
+    if (item === undefined) {
+      throw new Error("Expected a second captured link.");
+    }
+    Reflect.set(item.collectiveTitle, "en", 5);
+    const client = createSefariaClient({
+      fetch: async () => jsonResponse(body),
+    });
+
+    const error = await getLinks({
+      client,
+      path: { tref: "Micah 6:8" },
+    }).catch((reason: unknown) => reason);
+
+    expect(error).toBeInstanceOf(SefariaContractError);
+    expect(error).toMatchObject({
+      operationId: "get-links",
+      issues: expect.arrayContaining([
+        expect.objectContaining({
+          instancePath: "/1/collectiveTitle/en",
+          keyword: "invalid_type",
+          unionBranches: [
+            { instancePath: "", index: 0, count: 2 },
+            { instancePath: "/1", index: 0, count: 2 },
+          ],
+        }),
+      ]),
     });
   });
 

@@ -10,6 +10,7 @@ export {
   SefariaContractError,
   type ContractIssue,
   type SefariaContractErrorOptions,
+  type UnionBranch,
 } from "../../../packages/client/src/contract-error.js";
 export {
   getResponseContract,

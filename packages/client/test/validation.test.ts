@@ -2,7 +2,9 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 
+import type { ContractIssue } from "../src/contract-error.js";
 import {
   applyFormalOverlay,
   collectApiOperations,
@@ -553,4 +555,372 @@ describe("public generated response validators", () => {
       ).toEqual({ valid: true, issues: [] });
     },
   );
+});
+
+const linksSelector = {
+  method: "GET",
+  path: "/api/links/{tref}",
+  status: 200,
+} as const;
+const linksFixture = "links-connections-preview-2026-09-06.json";
+
+function setPath(
+  root: unknown,
+  path: readonly (string | number)[],
+  replacement: unknown,
+): void {
+  let parent: unknown = root;
+  for (const segment of path.slice(0, -1)) {
+    if (typeof parent !== "object" || parent === null) {
+      throw new Error(`No container at ${segment}.`);
+    }
+    parent = Reflect.get(parent, segment);
+  }
+  if (typeof parent !== "object" || parent === null) {
+    throw new Error(`No container for ${path.join("/")}.`);
+  }
+  Reflect.set(parent, path.at(-1) ?? "", replacement);
+}
+
+async function corruptedFixture(
+  name: string,
+  path: readonly (string | number)[],
+  replacement: unknown,
+): Promise<unknown> {
+  const root = await readFixture(name);
+  setPath(root, path, replacement);
+  return root;
+}
+
+function failedIssues(
+  result: ReturnType<typeof validateExternalResponse>,
+): readonly ContractIssue[] {
+  if (result.valid) {
+    throw new Error("Expected validation to fail.");
+  }
+  return result.issues;
+}
+
+function located(issues: readonly ContractIssue[]) {
+  return issues.map(({ instancePath, keyword, unionBranches }) =>
+    unionBranches === undefined
+      ? { instancePath, keyword }
+      : { instancePath, keyword, unionBranches },
+  );
+}
+
+const root0 = { instancePath: "", index: 0, count: 2 } as const;
+const root1 = { instancePath: "", index: 1, count: 2 } as const;
+
+describe("union validation diagnostics", () => {
+  it("leaves non-union issues unchanged", async () => {
+    const issues = failedIssues(
+      validateExternalResponse(
+        { method: "GET", path: "/api/v3/texts/{tref}", status: 200 },
+        await corruptedFixture(
+          "v3-text-spanning-2026-08-29.json",
+          ["versions"],
+          "wrong",
+        ),
+      ),
+    );
+
+    expect(issues).toEqual([
+      {
+        instancePath: "/versions",
+        schemaPath:
+          "/paths/~1api~1v3~1texts~1{tref}/get/responses/200/content/application~1json/schema",
+        keyword: "invalid_type",
+        message: "Invalid input: expected array, received string",
+      },
+    ]);
+    expect(Object.hasOwn(issues[0] ?? {}, "unionBranches")).toBe(false);
+  });
+
+  it("reports a nested object field inside a union array item with its attempts", async () => {
+    const value = await corruptedFixture(
+      linksFixture,
+      [1, "collectiveTitle", "en"],
+      5,
+    );
+    const item = { instancePath: "/1", index: 0, count: 2 } as const;
+    const sheet = { instancePath: "/1", index: 1, count: 2 } as const;
+
+    const issues = failedIssues(validateExternalResponse(linksSelector, value));
+
+    expect(located(issues)).toEqual([
+      { instancePath: "", keyword: "invalid_union" },
+      { instancePath: "/1", keyword: "invalid_union", unionBranches: [root0] },
+      {
+        instancePath: "/1/collectiveTitle/en",
+        keyword: "invalid_type",
+        unionBranches: [root0, item],
+      },
+      {
+        instancePath: "/1/collectiveTitle/en",
+        keyword: "invalid_type",
+        unionBranches: [root0, sheet],
+      },
+      {
+        instancePath: "/1/id",
+        keyword: "invalid_type",
+        unionBranches: [root0, sheet],
+      },
+      {
+        instancePath: "/1/type",
+        keyword: "invalid_value",
+        unionBranches: [root0, sheet],
+      },
+      {
+        instancePath: "/1/isSheet",
+        keyword: "invalid_value",
+        unionBranches: [root0, sheet],
+      },
+      {
+        instancePath: "/1/dateCreated",
+        keyword: "invalid_type",
+        unionBranches: [root0, sheet],
+      },
+      {
+        instancePath: "/1/combined_score",
+        keyword: "invalid_type",
+        unionBranches: [root0, sheet],
+      },
+    ]);
+    expect(
+      issues.every(
+        (issue) =>
+          issue.schemaPath === getResponseContract(linksSelector)?.schemaPath,
+      ),
+    ).toBe(true);
+  });
+
+  it("reports an array index once per attempt", async () => {
+    const value = await corruptedFixture(
+      linksFixture,
+      [0, "anchorRefExpanded", 0],
+      7,
+    );
+
+    const nested = located(
+      failedIssues(validateExternalResponse(linksSelector, value)),
+    ).filter((issue) => issue.instancePath === "/0/anchorRefExpanded/0");
+
+    expect(nested).toEqual([
+      {
+        instancePath: "/0/anchorRefExpanded/0",
+        keyword: "invalid_type",
+        unionBranches: [root0, { instancePath: "/0", index: 0, count: 2 }],
+      },
+      {
+        instancePath: "/0/anchorRefExpanded/0",
+        keyword: "invalid_type",
+        unionBranches: [root0, { instancePath: "/0", index: 1, count: 2 }],
+      },
+    ]);
+  });
+
+  it("expands each failing union item independently", async () => {
+    const value = await corruptedFixture(linksFixture, [0, "anchorVerse"], "x");
+    setPath(value, [3, "category"], 9);
+
+    const issues = located(
+      failedIssues(validateExternalResponse(linksSelector, value)),
+    );
+
+    expect(issues).toContainEqual({
+      instancePath: "/0/anchorVerse",
+      keyword: "invalid_type",
+      unionBranches: [root0, { instancePath: "/0", index: 0, count: 2 }],
+    });
+    expect(issues).toContainEqual({
+      instancePath: "/3/category",
+      keyword: "invalid_type",
+      unionBranches: [root0, { instancePath: "/3", index: 0, count: 2 }],
+    });
+  });
+
+  it("omits an attempt rejected only for its JSON type", async () => {
+    expect(
+      located(
+        failedIssues(validateExternalResponse(linksSelector, { foo: 1 })),
+      ),
+    ).toEqual([
+      { instancePath: "", keyword: "invalid_union" },
+      {
+        instancePath: "/error",
+        keyword: "invalid_type",
+        unionBranches: [root1],
+      },
+    ]);
+  });
+
+  it("reports nested related-link fields through the related response union", async () => {
+    const value = await corruptedFixture(
+      "related-sheet-links-2026-12-20.json",
+      ["links", 0, "anchorVerse"],
+      "one",
+    );
+
+    expect(
+      located(
+        failedIssues(
+          validateExternalResponse(
+            { method: "GET", path: "/api/related/{tref}", status: 200 },
+            value,
+          ),
+        ),
+      ),
+    ).toContainEqual({
+      instancePath: "/links/0/anchorVerse",
+      keyword: "invalid_type",
+      unionBranches: [root0, { instancePath: "/links/0", index: 0, count: 2 }],
+    });
+  });
+
+  it("escapes union branch keys as JSON Pointer segments", () => {
+    const schema = z.union([
+      z.object({ "a/b": z.object({ "c~d": z.string() }) }),
+      z.string(),
+    ]);
+
+    expect(
+      located(
+        failedIssues(
+          validateExternalResponse(
+            linksSelector,
+            { "a/b": { "c~d": 1 } },
+            () => schema,
+          ),
+        ),
+      ),
+    ).toEqual([
+      { instancePath: "", keyword: "invalid_union" },
+      {
+        instancePath: "/a~1b/c~0d",
+        keyword: "invalid_type",
+        unionBranches: [root0],
+      },
+    ]);
+  });
+
+  it("expands a union nested at the same path as its parent union", async () => {
+    const links = getResponseContract(linksSelector)?.schema;
+    if (links === undefined) {
+      throw new Error("Expected the links validator.");
+    }
+    const schema = z.union([links, z.null()]);
+    const value = await corruptedFixture(
+      linksFixture,
+      [1, "collectiveTitle", "en"],
+      5,
+    );
+
+    expect(
+      located(
+        failedIssues(
+          validateExternalResponse(linksSelector, value, () => schema),
+        ),
+      ),
+    ).toContainEqual({
+      instancePath: "/1/collectiveTitle/en",
+      keyword: "invalid_type",
+      unionBranches: [root0, root0, { instancePath: "/1", index: 0, count: 2 }],
+    });
+  });
+
+  it("expands two different unions that fail at the same path", () => {
+    const schema = z
+      .union([z.object({ a: z.string() }), z.null()])
+      .and(z.union([z.object({ b: z.string() }), z.null()]));
+
+    const issues = located(
+      failedIssues(
+        validateExternalResponse(linksSelector, { a: 1, b: 1 }, () => schema),
+      ),
+    );
+
+    expect(issues).toContainEqual({
+      instancePath: "/a",
+      keyword: "invalid_type",
+      unionBranches: [root0],
+    });
+    expect(issues).toContainEqual({
+      instancePath: "/b",
+      keyword: "invalid_type",
+      unionBranches: [root0],
+    });
+  });
+
+  it("keeps distinct issues whose fields contain NUL characters", () => {
+    const schema = z.union([
+      z.object({
+        a: z.string({ error: "b\0invalid_type\0c" }),
+        "a\0invalid_type\0b": z.string({ error: "c" }),
+      }),
+      z.null(),
+    ]);
+
+    expect(
+      located(
+        failedIssues(
+          validateExternalResponse(
+            linksSelector,
+            { a: 1, "a\0invalid_type\0b": 1 },
+            () => schema,
+          ),
+        ),
+      ),
+    ).toHaveLength(3);
+  });
+
+  it("reports every relevant attempt when the failure is ambiguous", () => {
+    const schema = z.union([
+      z.object({ a: z.string() }),
+      z.object({ b: z.number() }),
+    ]);
+
+    expect(
+      located(
+        failedIssues(
+          validateExternalResponse(
+            linksSelector,
+            { a: 1, b: "x" },
+            () => schema,
+          ),
+        ),
+      ),
+    ).toEqual([
+      { instancePath: "", keyword: "invalid_union" },
+      { instancePath: "/a", keyword: "invalid_type", unionBranches: [root0] },
+      { instancePath: "/b", keyword: "invalid_type", unionBranches: [root1] },
+    ]);
+  });
+
+  it.each([
+    [
+      "a primitive union",
+      z.object({ text: z.union([z.string(), z.array(z.string())]) }),
+      { text: 5 },
+      "/text",
+    ],
+    [
+      "an unmatched discriminator",
+      z.discriminatedUnion("kind", [
+        z.object({ kind: z.literal("a") }),
+        z.object({ kind: z.literal("b") }),
+      ]),
+      { kind: "z" },
+      "/kind",
+    ],
+  ])("keeps one union issue for %s", (_name, schema, value, instancePath) => {
+    const issues = failedIssues(
+      validateExternalResponse(linksSelector, value, () => schema),
+    );
+
+    expect(located(issues)).toEqual([
+      { instancePath, keyword: "invalid_union" },
+    ]);
+    expect(Object.hasOwn(issues[0] ?? {}, "unionBranches")).toBe(false);
+  });
 });
