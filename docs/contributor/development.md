@@ -20,7 +20,7 @@ pnpm test -- tests/workflow-policy.test.ts
 
 The `integration:check` stage also parses active paths, package manifests, workflow YAML, and the lockfile. It rejects active Python runtime/build files, retired demo assembly, source export fallbacks, non-private source manifests, unapproved publication/deployment workflows and credentials, remote tarball resolutions, and unsupported installation claims. The exact guarded CI, manual npm release, reusable validation, Pages, and maintenance workflows are admitted explicitly. Missing reusable workflow definitions also fail the gate. Historical evidence and immutable archive links are outside those active-path checks.
 
-The same stage reconciles committed source-stamped inventories containing the 73 test files from `Arithmomaniac/sefaria-web-components@7bc2d258fac2959beb5252ebdbcbddbaccd0c7b7` and the nine pre-retirement showcase tests from `Arithmomaniac/sefaria-web-components@d7e2d59645ebf7427dcff2cbdd78073e2e7df58c`. It requires every retained destination to appear in Vitest's actual static discovery output and records a specific reason for each presentation-only or superseded retirement. The gate does not query or fetch the source repository's Git objects.
+The former test-disposition gate, which mapped each pre-migration test to its maintained destination, was retired after the migration finished. [Evidence](evidence.md#fresh-history-repository-qualification) records its last run and links to the final mapping.
 
 The [bootstrap snapshot](archive/README.md#bootstrap-snapshot) preserves the completed historical plan, not a maintained execution handoff or a normative component or transport specification. Use this development guide for the current baseline and the [repository issues](https://github.com/Sefaria/sefaria-frontend-toolkit/issues) for remaining delivery work.
 
@@ -141,7 +141,7 @@ Vitest projects distinguish execution requirements, not a promise that every sou
 | `pnpm test:artifact` | Tests of actual built exports, packaged bytes and assembled output. Run `pnpm build` first; `tests/site-preview-server.test.ts` also requires `pnpm build:site`. |
 | `pnpm test:browser` | Existing Chromium Browser Mode tests. Install browsers and build applicable packages; the MCP live-host test additionally requires its built App HTML. |
 
-For example, `pnpm test:node -- tests/documentation-site.test.ts tests/documentation-links.test.ts` runs the build-free documentation checks. `pnpm test:host -- tests/node-tool.test.ts` proves installed-process execution, not packaged output. `pnpm test:artifact -- packages/web-components/src/source-card-export.test.ts` checks a built public export. Direct commands do not silently build or repair missing inputs. The full gate retains its build-before-test ordering, historical test-disposition checks and separate three-engine site, script and tarball acceptance.
+For example, `pnpm test:node -- tests/documentation-site.test.ts tests/documentation-links.test.ts` runs the build-free documentation checks. `pnpm test:host -- tests/node-tool.test.ts` proves installed-process execution, not packaged output. `pnpm test:artifact -- packages/web-components/src/source-card-export.test.ts` checks a built public export. Direct commands do not silently build or repair missing inputs. The full gate retains its build-before-test ordering and separate three-engine site, script and tarball acceptance.
 
 The generated `dist/site` directory contains the VitePress pages plus allowlisted example routes under `examples/`: explorer, Reader, vanilla, React, Alpine, linked article, weekly portion, and the live static MCP host. The component guides retain focused editable samples, and the authored explorer provides supplied-data states. The live MCP host proves in-memory protocol, resource, AppBridge, and opaque-sandbox behavior without an external backend; `pnpm dev:mcp` proves the compiled Streamable HTTP topology.
 
@@ -251,7 +251,7 @@ After Node.js and the pinned pnpm are available, prepare a fresh toolkit checkou
 pnpm setup:agent
 ```
 
-The command performs a frozen install, installs Chromium, Firefox and WebKit, and launches and closes all three headless browsers. On Linux it also asks Playwright to install their system dependencies; that can require privileges supplied by the host. It uses the effective package-manager configuration and does not override registries. Historical test inventories are committed with their source repository and complete commit SHA, so setup does not need the original repository's Git objects.
+The command performs a frozen install, installs Chromium, Firefox and WebKit, and launches and closes all three headless browsers. On Linux it also asks Playwright to install their system dependencies; that can require privileges supplied by the host. It uses the effective package-manager configuration and does not override registries. Setup does not need the original repository's Git objects.
 
 Preparation can use the network for dependencies and browsers and fails at the exact unsuccessful step. `pnpm check` remains the offline validation boundary: it does not fetch Git history, refresh fixtures, or contact Sefaria.
 
@@ -683,7 +683,7 @@ The repository moved away from ESLint because its required TypeScript integratio
 
 The workspace uses TypeScript 7.0.2 and native Oxlint rules. `pnpm lint` does not enable Oxlint's type-aware rules; `pnpm typecheck` remains the compiler-owned type gate.
 
-`pnpm check:api-docs` removes and freshly emits declaration files for handwritten package source and client scripts, then parses those declarations and requires JSDoc on exported declarations, exported interface properties, and public class properties. It ignores generated declarations and compiler-emitted private fields. This output check replaces the former `eslint-plugin-jsdoc` source check because Oxlint's JavaScript-plugin selector engine did not visit an exported class property during qualification.
+`pnpm check:api-docs` removes and freshly emits declaration files for handwritten package `src` files, then parses those declarations and requires JSDoc on exported declarations, exported interface properties, and public class properties. The requirement covers internal modules under `src` as well as published entry points. It ignores generated declarations, compiler-emitted private fields, and unpublished package scripts such as the client's OpenAPI generator. This output check replaces the former `eslint-plugin-jsdoc` source check because Oxlint's JavaScript-plugin selector engine did not visit an exported class property during qualification.
 
 `@hey-api/openapi-ts` 0.99.0 still uses the TypeScript 6 compiler API. `packages/client` therefore pins TypeScript 6.0.3 for that generator only. Its `build` and `typecheck` scripts explicitly invoke the workspace-root TypeScript 7 compiler. Do not remove the local generator pin or the workspace-root compiler invocation independently; `tests/toolchain-versions.test.ts` enforces both sides of this boundary.
 

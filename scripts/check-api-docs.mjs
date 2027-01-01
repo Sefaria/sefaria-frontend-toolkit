@@ -12,7 +12,6 @@ const outputDirectory = path.join(repository, ".toolchain", "api-docs");
 const maximumFiles = 500;
 const maximumBytes = 5 * 1024 * 1024;
 const requiredOutputPrefixes = [
-  "packages/client/scripts/",
   "packages/client/src/",
   "packages/web-components/src/",
   "packages/text-transform/src/",

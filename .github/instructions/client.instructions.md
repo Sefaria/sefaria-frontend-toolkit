@@ -24,7 +24,7 @@ applyTo: "packages/client/**,docs/contributor/specs/client.md"
 - Keep the public client as a thin configured `@hey-api/client-fetch` loader used by the generated SDK, with only the specified bounded per-client response cache.
 - Accept a configurable base URL and injectable `fetch`.
 - Preserve documented HTTP error payloads and Fetch API network or abort failures.
-- Add JSDoc to every handwritten exported declaration and every exported interface or class property. Document field meanings, failures, and important behavior at the declaration. Link to the package README for longer explanations.
+- Add JSDoc to every handwritten exported declaration in `src` and every exported interface or class property. Unpublished generator scripts are exempt. Document field meanings, failures, and important behavior at the declaration. Link to the package README for longer explanations.
 - Implement the specified default-on per-client response cache with explicit opt-out, bounded TTL, entry count, and retained-body bytes.
 - Do not add a generalized facade, normalized model, retry, coalescing, stale fallback, persistence, cross-client sharing, or component method.
 - Cover every operation in the pinned OpenAPI scope from `docs/contributor/specs/client.md`.
