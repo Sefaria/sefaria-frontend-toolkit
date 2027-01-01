@@ -54,7 +54,6 @@ interface RetainedSourceRoot {
 interface ReaderSessionWithRetainedSourceRoot extends ReaderSession {
   replaceRootFromCurrentSource(
     request: SourceCardRequest,
-    presentation?: ReaderPresentationPatch,
   ): ReaderTransition<RetainedSourceRoot> | undefined;
 }
 
@@ -235,8 +234,6 @@ export type ReaderControllerSuspension =
 
 /** Options for replacing a controller's committed external root. */
 export interface ReaderControllerRootOptions {
-  /** Fresh-root display-state overrides. */
-  readonly presentation?: ReaderPresentationPatch;
   /** Fresh-root connections request and projection options. */
   readonly connections?: ReaderControllerInitialConnections;
 }
@@ -579,7 +576,7 @@ class ReaderControllerImpl implements ReaderController {
     const active = this.startPhysicalOperation();
     const retained = (
       this.#session as ReaderSessionWithRetainedSourceRoot
-    ).replaceRootFromCurrentSource(targetRequest, options.presentation);
+    ).replaceRootFromCurrentSource(targetRequest);
     if (retained !== undefined) {
       if (retained.state === "rejected") {
         this.#session = retained.session;
@@ -639,9 +636,7 @@ class ReaderControllerImpl implements ReaderController {
         ...(destination.selectedPosition === undefined
           ? {}
           : { selectedPosition: destination.selectedPosition }),
-        ...(options.presentation === undefined
-          ? {}
-          : { presentation: options.presentation }),
+        presentation: this.#session.view.current.presentation,
       });
       this.#session = replaced.session;
       if (replaced.state === "rejected") {
@@ -926,9 +921,7 @@ class ReaderControllerImpl implements ReaderController {
     this.assertUsable();
     if (suspension.kind === "root") {
       this.#resumeSourceProgress = suspension.sourceProgress;
-      await this.replaceRoot(suspension.request, {
-        presentation: this.#session.view.current.presentation,
-      });
+      await this.replaceRoot(suspension.request);
       return;
     }
     if (suspension.kind === "navigation") {
@@ -1457,25 +1450,6 @@ function validateSourceRequest(request: SourceCardRequest): void {
 }
 
 function validateRootOptions(options: ReaderControllerRootOptions): void {
-  const presentation = options.presentation;
-  if (
-    (presentation?.contentLanguage !== undefined &&
-      !["primary", "translation", "both"].includes(
-        presentation.contentLanguage,
-      )) ||
-    (presentation?.layout !== undefined &&
-      !["auto", "stacked", "side-by-side"].includes(presentation.layout)) ||
-    (presentation?.sideOrder !== undefined &&
-      !["primary-first", "translation-first"].includes(
-        presentation.sideOrder,
-      )) ||
-    (presentation?.vocalizationMode !== undefined &&
-      !["taamim_and_nikkud", "nikkud", "none"].includes(
-        presentation.vocalizationMode,
-      ))
-  ) {
-    throw new TypeError("Reader presentation contains an unsupported value.");
-  }
   const projection = options.connections?.projection;
   const page = projection?.page ?? 0;
   if (

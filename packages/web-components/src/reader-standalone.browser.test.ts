@@ -1611,3 +1611,155 @@ test("preserves presentation changes made during initial and replacement root lo
   expect(element.vocalizationMode).toBe("nikkud");
   expect(element.layout).toBe("side-by-side");
 });
+
+/** Serves Micah 6 and 7 and holds every `Micah 7:1` target response until the test releases it. */
+function heldMicahSevenReader() {
+  const held: (() => void)[] = [];
+  const getText = vi.fn(async ({ sref }: { readonly sref: string }) => {
+    if (sref === "Micah 7:1") {
+      await new Promise<void>((resolve) => held.push(resolve));
+    }
+    const payload = {
+      "Micah 6": micahContext,
+      "Micah 6:8": () => micahTarget,
+      "Micah 7": micahSevenContext,
+      "Micah 7:1": micahSevenTarget,
+    }[sref];
+    if (payload === undefined) throw new Error(`Unexpected text: ${sref}`);
+    return { payload: payload(), status: 200 };
+  });
+  const getLinks = vi.fn(async () => ({ payload: [], status: 200 }));
+  const element = new SefariaReader();
+  element.sref = "Micah 6:8";
+  element.source = { kind: "custom", loader: { getText, getLinks } };
+  document.body.append(element);
+  return { element, held, getText, getLinks };
+}
+
+/** Display settings on the Reader and on the source card it renders. */
+function displaySettings(element: SefariaReader) {
+  const card = element.shadowRoot?.querySelector("sefaria-source-card");
+  return [element, card].map((target) => ({
+    layout: target?.layout,
+    vocalizationMode: target?.vocalizationMode,
+  }));
+}
+
+test.each([
+  { phase: "starting passage", moved: false },
+  { phase: "starting passage", moved: true },
+  { phase: "followed link", moved: false },
+  { phase: "followed link", moved: true },
+])(
+  "keeps display changes made while a $phase loads, moved=$moved",
+  async ({ phase, moved }) => {
+    const { element, held, getText, getLinks } = heldMicahSevenReader();
+    await vi.waitFor(() => expect(connectionsState(element)).toBe("empty"));
+    const original = displaySettings(element);
+
+    if (phase === "starting passage") {
+      element.sref = "Micah 7:1";
+    } else {
+      element.dispatchEvent(
+        new CustomEvent("sefaria-reader-connection-select", {
+          detail: {
+            originEntryId: element.currentEntryId,
+            targetRef: "Micah 7:1",
+          },
+        }),
+      );
+    }
+    await vi.waitFor(() => expect(held).toHaveLength(1));
+    if (moved) {
+      element.remove();
+      document.body.append(element);
+      await vi.waitFor(() => expect(held).toHaveLength(2));
+    }
+    const textCalls = getText.mock.calls.length;
+    const linksCalls = getLinks.mock.calls.length;
+
+    const changed = { layout: "stacked", vocalizationMode: "none" } as const;
+    expect(original).not.toContainEqual(changed);
+    Object.assign(element, changed);
+    await element.updateComplete;
+    expect(element.status).toBe("loading");
+    expect(displaySettings(element)).toEqual([changed, changed]);
+    expect(getText).toHaveBeenCalledTimes(textCalls);
+    expect(getLinks).toHaveBeenCalledTimes(linksCalls);
+
+    held.at(-1)?.();
+    await vi.waitFor(() => expect(element.selectedRef).toBe("Micah 7:1"));
+    await element.updateComplete;
+    expect(displaySettings(element)).toEqual([changed, changed]);
+    await vi.waitFor(() =>
+      expect(getLinks).toHaveBeenCalledTimes(linksCalls + 1),
+    );
+    expect(getText).toHaveBeenCalledTimes(textCalls + 1);
+    expect(getText.mock.lastCall?.[0].sref).toBe("Micah 7");
+    if (phase === "starting passage") return;
+
+    const later = {
+      layout: "side-by-side",
+      vocalizationMode: "nikkud",
+    } as const;
+    Object.assign(element, later);
+    await element.updateComplete;
+    expect(displaySettings(element)).toEqual([later, later]);
+    element.shadowRoot
+      ?.querySelector<HTMLButtonElement>('[data-action="back"]')
+      ?.click();
+    await vi.waitFor(() => expect(element.selectedRef).toBe("Micah 6:8"));
+    await element.updateComplete;
+    expect(displaySettings(element)).toEqual([changed, changed]);
+    expect(getText).toHaveBeenCalledTimes(textCalls + 1);
+    expect(getLinks).toHaveBeenCalledTimes(linksCalls + 1);
+  },
+);
+
+test("keeps display changes made as a detached Reader returns to the page", async () => {
+  const { element, held } = heldMicahSevenReader();
+  await vi.waitFor(() => expect(connectionsState(element)).toBe("empty"));
+  element.sref = "Micah 7:1";
+  await vi.waitFor(() => expect(held).toHaveLength(1));
+  element.remove();
+  await element.updateComplete;
+
+  const changed = { layout: "stacked", vocalizationMode: "none" } as const;
+  document.body.append(element);
+  Object.assign(element, changed);
+  await vi.waitFor(() => expect(held).toHaveLength(2));
+  held[1]?.();
+  await vi.waitFor(() => expect(element.selectedRef).toBe("Micah 7:1"));
+  await element.updateComplete;
+  expect(displaySettings(element)).toEqual([changed, changed]);
+});
+
+test.each([
+  { sref: "Micah 7:1", textRequests: ["Micah 7:1", "Micah 7"] },
+  { sref: "Micah 6:7", textRequests: [] },
+])(
+  "applies display changes set together with sref $sref at once",
+  async ({ sref, textRequests }) => {
+    const { element, held, getText, getLinks } = heldMicahSevenReader();
+    await vi.waitFor(() => expect(connectionsState(element)).toBe("empty"));
+    getText.mockClear();
+    getLinks.mockClear();
+
+    const changed = { layout: "stacked", vocalizationMode: "none" } as const;
+    Object.assign(element, { sref, ...changed });
+    await element.updateComplete;
+    expect(displaySettings(element)).toEqual([changed, changed]);
+
+    await vi.waitFor(() =>
+      expect(held).toHaveLength(textRequests.length === 0 ? 0 : 1),
+    );
+    held[0]?.();
+    await vi.waitFor(() => expect(element.selectedRef).toBe(sref));
+    await vi.waitFor(() => expect(getLinks).toHaveBeenCalledOnce());
+    await element.updateComplete;
+    expect(displaySettings(element)).toEqual([changed, changed]);
+    expect(getText.mock.calls.map(([request]) => request.sref)).toEqual(
+      textRequests,
+    );
+  },
+);
