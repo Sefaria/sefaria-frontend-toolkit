@@ -506,7 +506,6 @@ export class SefariaReader extends SefariaElement {
         readonly sourceProgress: ReaderSourceProgress;
       }
     | undefined;
-  #rootPresentation: ReaderPresentationPatch | undefined;
   #nextOperationId = 1;
   #requestedRoot = "";
   #committedRoot: { sref: string; entryId: string } | undefined;
@@ -841,7 +840,6 @@ export class SefariaReader extends SefariaElement {
       this.#suspension = undefined;
       this.#resumeInitial = false;
       this.#interruptedSourceProgress = undefined;
-      this.#rootPresentation = undefined;
       this.#setRootLoading(false);
       this.#publishError(error, requestedRoot);
       return;
@@ -946,21 +944,12 @@ export class SefariaReader extends SefariaElement {
   async #replaceRoot(sref: string): Promise<void> {
     const controller = this.#controller;
     if (controller === undefined) return;
-    const presentation = { ...this.#presentation() };
-    this.#rootPresentation = presentation;
     try {
-      await controller.replaceRoot(this.#sourceRequest(sref), { presentation });
+      this.#synchronizePresentation();
+      await controller.replaceRoot(this.#sourceRequest(sref));
     } catch (error) {
-      if (
-        this.#controller === controller &&
-        this.#rootPresentation === presentation &&
-        this.#continueLoad()
-      ) {
+      if (this.#controller === controller && this.#continueLoad()) {
         this.#publishError(error, sref);
-      }
-    } finally {
-      if (this.#rootPresentation === presentation) {
-        this.#rootPresentation = undefined;
       }
     }
   }
@@ -994,6 +983,7 @@ export class SefariaReader extends SefariaElement {
     if (controller === undefined || !this.isConnected) return;
     const requestedRoot = this.#requestedRoot;
     try {
+      this.#synchronizePresentation();
       await controller.resume(suspension);
     } catch (error) {
       if (
@@ -1064,9 +1054,6 @@ export class SefariaReader extends SefariaElement {
     if (this.#initial !== undefined) {
       Object.assign(this.#initial.presentation, next);
     }
-    if (this.#rootPresentation !== undefined) {
-      Object.assign(this.#rootPresentation, next);
-    }
     const controller = this.#controller;
     const currentEntryId = controller?.snapshot.reader.currentEntryId;
     if (controller === undefined || currentEntryId === undefined) return;
@@ -1098,7 +1085,6 @@ export class SefariaReader extends SefariaElement {
     this.#sourceOverride = undefined;
     this.#suspension = undefined;
     this.#resumeInitial = false;
-    this.#rootPresentation = undefined;
     this.#declarativeActive = false;
     this.#setFailure(undefined);
     this.#setRootLoading(false);

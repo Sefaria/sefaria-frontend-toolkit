@@ -15,7 +15,6 @@ import {
   createReaderSourceContent,
   getReaderConnectionsRecord,
   getReaderSourceRecord,
-  type ReaderPresentationPatch,
   type ReaderSession,
   type ReaderTransition,
 } from "./reader-session.js";
@@ -486,10 +485,7 @@ describe("reader root replacement", () => {
       source: source("Micah 6:8"),
       presentation: { vocalizationMode: "none" },
     }) as ReaderSession & {
-      replaceRootFromCurrentSource(
-        request: SourceCardRequest,
-        presentation?: ReaderPresentationPatch,
-      ):
+      replaceRootFromCurrentSource(request: SourceCardRequest):
         | ReaderTransition<{
             readonly selectedRef: string;
             readonly selectedPosition: readonly number[];
@@ -514,7 +510,7 @@ describe("reader root replacement", () => {
       retainedViewModel,
     );
     expect(replaced.session.view.current.presentation.vocalizationMode).toBe(
-      "taamim_and_nikkud",
+      "none",
     );
     expect(
       session.replaceRootFromCurrentSource({ tref: "micah 6:8" }),

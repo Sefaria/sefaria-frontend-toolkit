@@ -527,7 +527,6 @@ describe("reader controller state and operations", () => {
         },
       },
       {
-        presentation: { vocalizationMode: "nikkud" },
         connections: {
           withText: false,
           projection: { category: "Commentary" },
@@ -540,7 +539,7 @@ describe("reader controller state and operations", () => {
     expect(controller.snapshot.reader.selectedTarget?.ref).toBe(
       "Rashi on Micah 6:1",
     );
-    expect(controller.snapshot.presentation.vocalizationMode).toBe("nikkud");
+    expect(controller.snapshot.presentation.vocalizationMode).toBe("none");
     expect(loadSource).toHaveBeenCalledWith(
       {
         tref: "Rashi on Micah 6",
@@ -576,21 +575,21 @@ describe("reader controller state and operations", () => {
         task: "idle",
         entryId: "entry-2",
         breadcrumbs: 1,
-        vocalizationMode: "nikkud",
+        vocalizationMode: "none",
         connections: "none",
       },
       {
         task: "loading-connections",
         entryId: "entry-2",
         breadcrumbs: 1,
-        vocalizationMode: "nikkud",
+        vocalizationMode: "none",
         connections: "component",
       },
       {
         task: "idle",
         entryId: "entry-2",
         breadcrumbs: 1,
-        vocalizationMode: "nikkud",
+        vocalizationMode: "none",
         connections: "component",
       },
     ]);
@@ -933,12 +932,15 @@ describe("reader controller state and operations", () => {
     expect(controller.snapshot).toBe(snapshot);
 
     await expect(
-      controller.replaceRoot({ tref: "Micah 6:7" }, {
-        presentation: {
-          vocalizationMode: "unsupported",
+      controller.replaceRoot(
+        { tref: "Micah 6:7" },
+        {
+          connections: { projection: { page: -1 } },
         },
-      } as never),
-    ).rejects.toThrow("Reader presentation contains an unsupported value.");
+      ),
+    ).rejects.toThrow(
+      "Connections page must be a nonnegative bounded integer.",
+    );
     expect(signal?.aborted).toBe(false);
     expect(controller.snapshot).toBe(snapshot);
 

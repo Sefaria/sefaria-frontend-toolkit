@@ -1176,7 +1176,6 @@ class ReaderSessionImpl implements ReaderSession {
 
   replaceRootFromCurrentSource(
     request: SourceCardRequest,
-    presentation?: ReaderPresentationPatch,
   ): ReaderTransition<ReaderRetainedSourceRoot> | undefined {
     const current = this.#state.entries.at(-1);
     if (!current) throw new Error("Reader session has no current entry.");
@@ -1201,7 +1200,7 @@ class ReaderSessionImpl implements ReaderSession {
     const replaced = this.replaceRoot({
       source,
       selectedPosition: item.position,
-      ...(presentation === undefined ? {} : { presentation }),
+      presentation: current.presentation,
     });
     if (replaced.state === "rejected") return replaced;
     return applied(replaced.session, {
