@@ -49,7 +49,7 @@ When `data` is set, it wins over `sref`. In the example above, the only request 
 
 What happens with data that isn't usable:
 
-- **Invalid data.** The element shows its error state and drops any content it showed before. It cancels any load in progress and doesn't fall back to loading `sref`.
+- **Invalid data.** The element shows "This content couldn't be loaded." and drops any content it showed before. The browser console says what is wrong and where, for example `/versions`. No error event fires. It cancels any load in progress and doesn't fall back to loading `sref`.
 - **Valid but empty data.** It is still authoritative. The element shows its empty state and doesn't load `sref`.
 - **Data set back to `undefined`.** A connected element with a non-blank `sref` loads from it again, through its data source.
 

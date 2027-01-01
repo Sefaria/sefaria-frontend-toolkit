@@ -78,7 +78,7 @@ A side with no text shows a short note, such as `No translation text is availabl
 | One side has no text, so it shows a short note and the other side still shows | `ready` | No |
 | No `sref` and no `data`, or neither side has text | `empty` | No |
 
-If the same reference fails to reload, the text already showing stays beside the alert. If `sref` changed, the old text goes away. Read `status` from the element in JavaScript. It is `empty`, `loading`, `ready`, or `error`. Whenever loading fails, `status` is `error` and the error event fires, whether or not text was already showing. The event bubbles and crosses the component boundary. [Error event details](/help/troubleshoot-a-page.md#error-event-details) lists what `event.detail` holds. It doesn't report invalid supplied `data`.
+If the same reference fails to reload, the text already showing stays beside the alert. If `sref` changed, the old text goes away. Read `status` from the element in JavaScript. It is `empty`, `loading`, `ready`, or `error`. Whenever loading fails, `status` is `error` and the error event fires, whether or not text was already showing. The event bubbles and crosses the component boundary. [Error event details](/help/troubleshoot-a-page.md#error-event-details) lists what `event.detail` holds. It doesn't report invalid supplied `data`, which shows a general message and puts the details in the browser console.
 
 For every event, see [Reference › Components](/reference/components.md#events).
 

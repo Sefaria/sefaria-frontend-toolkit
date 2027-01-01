@@ -126,6 +126,45 @@ export function componentLoadMessage(
     : `This content couldn't be loaded (HTTP ${detail.status}).`;
 }
 
+/** An unusable language, edition, or fallback setting, described for whoever set it. */
+export class ComponentSettingError extends TypeError {}
+
+const reportedProblems = new WeakMap<object, string>();
+
+/**
+ * Describes why supplied `data` can't be shown.
+ *
+ * Visitors get the general message and the console gets the problem, unless `previous`, the state being
+ * replaced, already reported the same one. An invalid setting keeps its own message.
+ */
+export function suppliedDataFailure(
+  element: HTMLElement,
+  previous: object | undefined,
+  error: unknown,
+): {
+  readonly state: "error";
+  readonly errorKind: "validation";
+  readonly message: string;
+} {
+  if (error instanceof ComponentSettingError) {
+    return { state: "error", errorKind: "validation", message: error.message };
+  }
+  const failure = {
+    state: "error",
+    errorKind: "validation",
+    message: GENERAL_LOAD_MESSAGE,
+  } as const;
+  const problem =
+    error instanceof Error ? error.message : "The data could not be read.";
+  reportedProblems.set(failure, problem);
+  if (previous === undefined || reportedProblems.get(previous) !== problem) {
+    (element.ownerDocument.defaultView ?? globalThis).console.error(
+      `<${element.localName}> can't show its supplied data. ${problem}`,
+    );
+  }
+  return failure;
+}
+
 const warnedDocuments = new WeakSet<Document>();
 
 /** Warns once per document for a successful load with an ignored key. */

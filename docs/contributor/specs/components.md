@@ -32,7 +32,9 @@ For the four non-Reader elements, `data !== undefined` selects supplied mode.
 
 - Valid data makes zero requests.
 - Valid empty data remains authoritative.
-- Invalid data supersedes pending source, replaces prior content with an accessible validation failure, and never falls through to `sref`.
+- Invalid data supersedes pending source, replaces prior content with an accessible general message, and never falls through to `sref`. This covers data that fails validation, doesn't match the selected language or edition, or can't be displayed.
+- Invalid data dispatches no error event. The browser console names the element and the problem, and never includes the supplied data. For a complete response it gives the path of every field that failed validation. For a selected fragment it gives the path of the first. An unchanged problem is logged once until the element shows something else.
+- An invalid language, edition, or fallback setting keeps its own readable message and logs nothing.
 - Clearing `data` resumes a retained eligible `sref`.
 - Clearing `data` and `sref` in one synchronous update yields empty state.
 

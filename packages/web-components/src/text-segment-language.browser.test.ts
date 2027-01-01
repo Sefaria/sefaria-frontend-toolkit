@@ -14,7 +14,10 @@ function payload(): CoreV3TextsResponse {
   );
 }
 
-afterEach(() => document.body.replaceChildren());
+afterEach(() => {
+  document.body.replaceChildren();
+  vi.restoreAllMocks();
+});
 
 test.each([undefined, " Hebrew ", "english"])(
   "one optional language selects primary or family (%s) equally for supplied and acquired text",
@@ -182,6 +185,9 @@ test.each([
 );
 
 test("selected fragments must match both independent selection inputs", async () => {
+  const consoleError = vi
+    .spyOn(console, "error")
+    .mockImplementation(() => undefined);
   const capture = payload();
   const version = capture.versions.find((candidate) => candidate.isPrimary)!;
   const getText = vi.fn();
@@ -202,12 +208,14 @@ test("selected fragments must match both independent selection inputs", async ()
   element.versionTitle = "Other edition";
   await element.updateComplete;
   expect(element.status).toBe("error");
-  expect(element.shadowRoot?.textContent).toContain("/version/versionTitle");
+  expect(element.shadowRoot?.textContent).not.toContain("/version");
+  expect(consoleError.mock.lastCall?.[0]).toContain("/version/versionTitle:");
   element.versionTitle = undefined;
   element.language = "english";
   await element.updateComplete;
   expect(element.status).toBe("error");
-  expect(element.shadowRoot?.textContent).toContain("/version");
+  expect(element.shadowRoot?.textContent).not.toContain("/version");
+  expect(consoleError.mock.lastCall?.[0]).toContain("/version:");
   element.language = undefined;
   await element.updateComplete;
   expect(element.status).toBe("ready");

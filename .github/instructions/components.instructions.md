@@ -9,7 +9,7 @@ applyTo: "packages/web-components/**,examples/explorer/src/authored/**,examples/
 
 - Give every public element component-specific `sref` and raw `data` inputs; do not expose a public prepared rendering model.
 - Keep raw input, source options, events, and diagnostics specific to one component surface. Do not create a generalized domain or data facade.
-- For the five non-Reader elements, defined `data` is authoritative, including valid empty data and invalid data. Invalid supplied data must supersede pending source, replace prior content with the validation error, and never fall through to `sref`.
+- For the five non-Reader elements, defined `data` is authoritative, including valid empty data and invalid data. Invalid supplied data must supersede pending source, replace prior content with the general message, report the failed fields only in the console, and never fall through to `sref`.
 - Keep deterministic validation, selection, normalization, and preparation independent of clients, caches, DOM state, and global state.
 - Use corrected generated contracts directly for complete endpoint payloads. Define narrow validators only for the component-specific selected fragments or response-shaped slices the public contract actually accepts.
 - Preserve network and abort rejections internally as original causes. Current element-owned failures must become accessible state and documented events without unhandled promise rejections; stale completions publish nothing.

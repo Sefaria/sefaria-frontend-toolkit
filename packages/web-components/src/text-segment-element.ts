@@ -15,9 +15,11 @@ import {
 import { validateSuppliedComponentData } from "./component-controller.js";
 import {
   ComponentResponseError,
+  ComponentSettingError,
   captureLoadInputs,
   componentLoadErrorDetail,
   componentLoadMessage,
+  suppliedDataFailure,
   warnIgnoredKey,
   type ComponentLoadResponse,
 } from "./load-errors.js";
@@ -331,16 +333,11 @@ export class SefariaTextSegment extends SefariaElement {
       this.#declarativeActive = true;
       this.#cancelActive("Superseded by supplied text-segment data.");
       try {
-        this.#commit(this.#project(this.data));
+        const viewModel = this.#project(this.data);
+        if (viewModel.state === "error") throw new Error(viewModel.message);
+        this.#commit(viewModel);
       } catch (error) {
-        this.#commit({
-          state: "error",
-          errorKind: "validation",
-          message:
-            error instanceof Error
-              ? error.message
-              : "Supplied text-segment data is invalid.",
-        });
+        this.#commit(suppliedDataFailure(this, this.#viewModel, error));
       }
       return;
     }
@@ -490,7 +487,9 @@ export class SefariaTextSegment extends SefariaElement {
         ? "primary"
         : normalizeTranslationLanguage(this.language);
     if (this.versionTitle !== undefined && !this.versionTitle.trim()) {
-      throw new TypeError("Text segment version title must not be blank.");
+      throw new ComponentSettingError(
+        "Text segment version title must not be blank.",
+      );
     }
     return this.versionTitle === undefined
       ? language

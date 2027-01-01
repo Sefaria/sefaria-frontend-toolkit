@@ -151,7 +151,7 @@ export interface TextSegmentValidationErrorViewModel {
   readonly state: "error";
   /** Error classification. */
   readonly errorKind: "validation";
-  /** Human-readable validation failure with structured paths. */
+  /** Message shown to visitors. */
   readonly message: string;
 }
 

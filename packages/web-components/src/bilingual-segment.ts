@@ -28,6 +28,7 @@ import {
   type ComponentControllerAttempt,
   type ComponentControllerSnapshot,
 } from "./component-controller.js";
+import { ComponentSettingError } from "./load-errors.js";
 
 /** Payload role rendered on one bilingual side. */
 export type BilingualSegmentSide = BilingualPairSide;
@@ -125,7 +126,7 @@ export interface BilingualSegmentValidationErrorViewModel {
   readonly state: "error";
   /** Error classification. */
   readonly errorKind: "validation";
-  /** Human-readable validation failure with structured paths. */
+  /** Message shown to visitors. */
   readonly message: string;
 }
 
@@ -658,7 +659,7 @@ function serializeSideSelector(
     return selector;
   }
   if (versionTitle.trim().length === 0) {
-    throw new TypeError(
+    throw new ComponentSettingError(
       `Bilingual segment ${side} version title must not be blank.`,
     );
   }

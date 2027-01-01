@@ -3,8 +3,9 @@ import {
   validateGetV3Texts200,
   type CoreV3TextsResponse,
 } from "@sefaria/api-client";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
+import { GENERAL_LOAD_MESSAGE } from "./load-errors.js";
 import { getPreparedState, setPreparedState } from "./prepared-state.js";
 import type { BilingualSegmentViewModel } from "./bilingual-segment.js";
 import type { SourceCardViewModel } from "./source-card.js";
@@ -53,6 +54,7 @@ function renderedText(
 
 afterEach(() => {
   document.body.replaceChildren();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -377,6 +379,158 @@ test("explicit capabilities serve both components without browser fallback", asy
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
+describe.each([
+  {
+    Element: SefariaTextSegment,
+    tag: "sefaria-text-segment",
+    languageSetting: "language",
+    titleSetting: "versionTitle",
+  },
+  {
+    Element: SefariaBilingualSegment,
+    tag: "sefaria-bilingual-segment",
+    languageSetting: "translationLanguage",
+    titleSetting: "translationVersionTitle",
+  },
+  {
+    Element: SefariaSourceCard,
+    tag: "sefaria-source-card",
+    languageSetting: "translationLanguage",
+    titleSetting: "translationVersionTitle",
+  },
+] as const)(
+  "$tag supplied data",
+  ({ Element, tag, languageSetting, titleSetting }) => {
+    async function mount(data: unknown) {
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
+      const errorEvent = vi.fn();
+      const getText = vi.fn(async () => ({
+        payload: textPayload(),
+        status: 200,
+      }));
+      const element = new Element();
+      element.addEventListener(`${tag}-error`, errorEvent);
+      element.sref = "Micah 6:8";
+      element.source = { kind: "custom", loader: { getText } };
+      element.data = data;
+      document.body.append(element);
+      await element.updateComplete;
+      return { consoleError, element, errorEvent, getText };
+    }
+
+    function visibleText(element: InstanceType<typeof Element>) {
+      return element.shadowRoot?.textContent?.trim();
+    }
+
+    function invalidPayload() {
+      return {
+        ...textPayload(),
+        versions: "private supplied text",
+        warnings: 42,
+      };
+    }
+
+    test("replaces content with a plain message and names every failed field in the console", async () => {
+      const { consoleError, element, errorEvent, getText } =
+        await mount(textPayload());
+      expect(element.status).toBe("ready");
+
+      element.data = invalidPayload();
+      await element.updateComplete;
+
+      expect(visibleText(element)).toBe(GENERAL_LOAD_MESSAGE);
+      expect(
+        element.shadowRoot?.querySelector('[role="alert"]'),
+      ).not.toBeNull();
+      expect(element.status).toBe("error");
+      expect(consoleError).toHaveBeenCalledTimes(1);
+      const logged = consoleError.mock.calls[0]!;
+      expect(logged).toEqual([expect.stringContaining(`<${tag}>`)]);
+      expect(logged[0]).toContain("/versions invalid_type");
+      expect(logged[0]).toContain("/warnings invalid_type");
+      expect(logged[0]).not.toContain("private supplied text");
+      expect(errorEvent).not.toHaveBeenCalled();
+      expect(getText).not.toHaveBeenCalled();
+    });
+
+    test("logs a repeated problem once until it changes or is fixed", async () => {
+      const { consoleError, element } = await mount(invalidPayload());
+      element.vocalizationMode = "none";
+      await element.updateComplete;
+      element.data = invalidPayload();
+      await element.updateComplete;
+      expect(consoleError).toHaveBeenCalledTimes(1);
+
+      element.data = { ...textPayload(), versions: 42 };
+      await element.updateComplete;
+      expect(consoleError).toHaveBeenCalledTimes(2);
+
+      element.data = textPayload();
+      await element.updateComplete;
+      element.data = { ...textPayload(), versions: 42 };
+      await element.updateComplete;
+      expect(consoleError).toHaveBeenCalledTimes(3);
+    });
+
+    test("treats valid data that cannot be displayed as bad data", async () => {
+      const payload = textPayload();
+      const primary = payload.versions.find((version) => version.isPrimary)!;
+      const { consoleError, element, errorEvent } = await mount({
+        ...payload,
+        versions: [primary, primary],
+      });
+
+      expect(visibleText(element)).toBe(GENERAL_LOAD_MESSAGE);
+      expect(consoleError).toHaveBeenCalledTimes(1);
+      expect(consoleError.mock.calls[0]?.[0]).toContain("primary version");
+      expect(errorEvent).not.toHaveBeenCalled();
+    });
+
+    test.each([
+      [languageSetting, "", "Translation language must be"],
+      [titleSetting, " ", "version title must not be blank."],
+      ["translationFallback", "maybe", "Translation fallback must be"],
+    ])(
+      "keeps the readable message for an invalid %s",
+      async (setting, value, message) => {
+        const { consoleError, element } = await mount(textPayload());
+        Object.assign(element, { [setting]: value });
+        await element.updateComplete;
+
+        expect(element.status).toBe("error");
+        expect(visibleText(element)).toContain(message);
+        expect(consoleError).not.toHaveBeenCalled();
+      },
+    );
+
+    test("loads sref after invalid data is cleared", async () => {
+      const { element, getText } = await mount(invalidPayload());
+      expect(getText).not.toHaveBeenCalled();
+
+      element.data = undefined;
+      await vi.waitFor(() => expect(element.status).toBe("ready"));
+      expect(getText).toHaveBeenCalledTimes(1);
+      expect(visibleText(element)).not.toContain(GENERAL_LOAD_MESSAGE);
+    });
+  },
+);
+
+test("an invalid selected fragment names its field only in the console", async () => {
+  const consoleError = vi
+    .spyOn(console, "error")
+    .mockImplementation(() => undefined);
+  const element = new SefariaTextSegment();
+  element.data = { kind: "selected", ref: "Micah 6:8", version: {} };
+  document.body.append(element);
+  await element.updateComplete;
+
+  expect(element.shadowRoot?.textContent?.trim()).toBe(GENERAL_LOAD_MESSAGE);
+  expect(consoleError.mock.calls).toEqual([
+    [expect.stringContaining("/heRef must be a string.")],
+  ]);
+});
 test.each([
   {
     name: "bilingual segment",
