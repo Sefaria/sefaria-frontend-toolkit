@@ -1,12 +1,14 @@
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
+import process from "node:process";
 
 import { format } from "prettier";
 
 import { validateGetV3Texts200 } from "../packages/client/dist/index.js";
 
-const url =
-  "https://www.sefaria.org/api/v3/texts/Micah%206%3A8?return_format=default&version=primary&version=translation";
+// Usage: node scripts/capture-site-fixture.mjs ["Micah 6"]
+const ref = process.argv[2] ?? "Micah 6:8";
+const url = `https://www.sefaria.org/api/v3/texts/${encodeURIComponent(ref)}?return_format=default&version=primary&version=translation`;
 const response = await globalThis.fetch(url);
 if (!response.ok) throw new Error(`Sefaria returned HTTP ${response.status}.`);
 const payload = await response.json();
@@ -19,7 +21,7 @@ const target = path.resolve(
   "..",
   "tests",
   "site-fixtures",
-  `micah-6-8-${capturedAt.slice(0, 10)}.json`,
+  `${ref.toLowerCase().replaceAll(/[^a-z0-9]+/gu, "-")}-${capturedAt.slice(0, 10)}.json`,
 );
 await writeFile(
   target,
