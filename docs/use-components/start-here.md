@@ -34,7 +34,7 @@ The card fetches the text from Sefaria when it appears on the page. While it wai
 - **Script tag:** one self-contained file, no build step, no token. Use it if your page has no build step, or if you're editing a field in a content management system. It's also the quickest way to try the toolkit.
 - **Package:** for apps with a build step. Install `@sefaria/web-components`, import the package root once, and bundle it with your code. Your framework controls when it loads.
 
-Load the script tag with `type="module"`. Need the client or text tools without UI? See [Hosted files](/help/install-and-status.md#hosted-files).
+Load the script tag with `type="module"`. Need the client or text tools without UI? See [Hosted files](/help/install-and-status.md#hosted-files). Have a Sefaria API key? See [Use an API key with the components](/help/install-and-status.md#use-an-api-key-with-the-components).
 
 ::: code-group
 

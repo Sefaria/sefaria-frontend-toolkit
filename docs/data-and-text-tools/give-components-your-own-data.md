@@ -67,7 +67,7 @@ In code, the data source is the `source` property. A custom loader is `{ kind: "
 
 The three choices are:
 
-- **Toolkit client**, `{ kind: "client", client }`. Use a client you created with `createSefariaClient`, with that client's cache settings.
+- **Toolkit client**, `{ kind: "client", client }`. Use a client you created with `createSefariaClient`, with that client's cache settings. On a page that uses the script tag, [import `createSefariaClient` from the components file](/help/install-and-status.md#use-an-api-key-with-the-components).
 - **Custom loader**, `{ kind: "custom", loader }`. Use your own functions.
 - **Loading disabled**, `{ kind: "disabled" }`. Don't load anything.
 
