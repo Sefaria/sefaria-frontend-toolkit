@@ -26,6 +26,17 @@ try {
     const failures = [];
 
     for (const testCase of [
+      {
+        name: "docs home page",
+        route: "/",
+        maximumRequests: 1,
+        run: async () => {
+          await page
+            .getByRole("button", { name: "Load live from Sefaria" })
+            .click();
+          await page.getByText("Showing live data from Sefaria.").waitFor();
+        },
+      },
       ...[
         ["text segment", "/examples/explorer/text-segment.html"],
         ["bilingual segment", "/examples/explorer/bilingual-segment.html"],
